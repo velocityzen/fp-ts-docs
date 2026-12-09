@@ -1,0 +1,4 @@
+node_modules/
+dist/
+.hegel/
+.DS_Store

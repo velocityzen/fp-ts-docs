@@ -1,0 +1,55 @@
+{
+  "name": "fp-ts-docs",
+  "version": "0.1.0",
+  "description": "Documentation generator for TypeScript libraries: a maintained, docs-ts compatible successor",
+  "type": "module",
+  "bin": {
+    "fp-ts-docs": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "theme"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "compile": "tsc -p tsconfig.json",
+    "test": "vitest run --project unit --project properties",
+    "test:unit": "vitest run --project unit",
+    "test:props": "vitest run --project properties",
+    "test:watch": "vitest",
+    "docs": "node src/bin.ts",
+    "test:nightly": "PROPERTY_TESTS=nightly vitest run --project properties",
+    "test:fuzz": "vitest run --project fuzz",
+    "bench": "vitest bench --run --project 'bench (bench)' --reporter verbose",
+    "profile": "node bench/profile.ts"
+  },
+  "keywords": [
+    "documentation",
+    "typescript",
+    "docs-ts",
+    "fp-ts",
+    "jsdoc"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "fp-ts": "^2.16.11",
+    "fp-ts-iterators": "^0.6.5",
+    "io-ts": "^2.2.22",
+    "typescript": "^6.0.3"
+  },
+  "devDependencies": {
+    "@hegeldev/hegel": "0.6.5",
+    "@types/node": "^24.0.0",
+    "vitest": "^5.1.2"
+  }
+}

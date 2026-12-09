@@ -1,0 +1,571 @@
+/**
+ * A static documentation site, no Jekyll needed: one page per module at the
+ * URL docs-ts's Jekyll site used (`modules/Iterable.ts.html`, with the same
+ * anchors), a home page from `docs/index.md` or the README, a module index,
+ * and a client-side search index that also works from `file://`.
+ *
+ * Signatures and examples are highlighted at build time, and type names in
+ * signatures link to their documentation.
+ *
+ * @since 0.1.0
+ */
+import * as NodePath from "node:path";
+import { fileURLToPath } from "node:url";
+import * as O from "fp-ts/lib/Option.js";
+import * as RTE from "fp-ts/lib/ReaderTaskEither.js";
+import * as TE from "fp-ts/lib/TaskEither.js";
+import { pipe } from "fp-ts/lib/function.js";
+import type { Config } from "./config.ts";
+import type { Environment, Renderer } from "./environment.ts";
+import { File } from "./file-system.ts";
+import { escapeHtml, highlight } from "./highlight.ts";
+import { markdownToHtml } from "./markup.ts";
+import * as M from "./model.ts";
+import * as Outline from "./outline.ts";
+import { formatSignature } from "./signature.ts";
+import { slugger } from "./slug.ts";
+
+// -------------------------------------------------------------------------------------
+// site model
+// -------------------------------------------------------------------------------------
+
+type Member = M.Method | M.Property;
+
+/** The anchors of a module page, as docs-ts's Markdown pages had them. */
+interface Anchors {
+  readonly overview: string;
+  readonly categories: ReadonlyMap<string, string>;
+  readonly items: ReadonlyMap<M.Printable | Member, string>;
+}
+
+interface ModulePage {
+  readonly module: M.Module;
+  readonly title: string;
+  /** Relative to `outDir`, with `/`. */
+  readonly path: string;
+  readonly anchors: Anchors;
+}
+
+interface Site {
+  readonly config: Config;
+  readonly pages: ReadonlyArray<ModulePage>;
+  /** Type names to the pages and anchors that document them. */
+  readonly types: ReadonlyMap<string, ReadonlyArray<{ readonly page: ModulePage; readonly anchor: string }>>;
+}
+
+const stripStrike = (heading: string): string => heading.replace(/~~/g, "");
+
+const anchors = (module: M.Module): Anchors => {
+  const slugs = slugger();
+  const overview = slugs.slug(stripStrike(Outline.headingText(module.name, module.deprecated, O.some("overview"))));
+  const categories = new Map<string, string>();
+  const items = new Map<M.Printable | Member, string>();
+  for (const category of Outline.categories(module)) {
+    categories.set(category.name, slugs.slug(category.name));
+    for (const p of category.items) {
+      items.set(p, slugs.slug(stripStrike(Outline.printableHeading(p))));
+      if (p._tag === "Class") {
+        for (const { kind, member } of Outline.classMembers(p)) {
+          items.set(member, slugs.slug(stripStrike(Outline.headingText(member.name, member.deprecated, O.some(`(${kind})`)))));
+        }
+      }
+    }
+  }
+  return { overview, categories, items };
+};
+
+const pageTitle = (module: M.Module): string => module.path.join("/").replace(/\.d\.ts$|\.[cm]?tsx?$/, "");
+
+const site = (config: Config, modules: ReadonlyArray<M.Module>): Site => {
+  const pages = Outline.navigation(modules).map(({ module }) => ({
+    module,
+    title: pageTitle(module),
+    path: `modules/${module.path.join("/")}.html`,
+    anchors: anchors(module),
+  }));
+  const types = new Map<string, Array<{ readonly page: ModulePage; readonly anchor: string }>>();
+  for (const page of pages) {
+    for (const p of [...page.module.interfaces, ...page.module.typeAliases, ...page.module.classes]) {
+      const anchor = page.anchors.items.get(p);
+      if (anchor !== undefined) types.set(p.name, [...(types.get(p.name) ?? []), { page, anchor }]);
+    }
+  }
+  return { config, pages, types };
+};
+
+/** A link from one page of the site to another, relative. */
+const relative = (from: string, to: string): string => {
+  const path = NodePath.posix.relative(NodePath.posix.dirname(from), to);
+  return path === "" ? NodePath.posix.basename(to) : path;
+};
+
+const rootOf = (path: string): string => "../".repeat(path.split("/").length - 1);
+
+const typeLink =
+  (s: Site, from: ModulePage) =>
+  (name: string): O.Option<string> => {
+    const targets = s.types.get(name) ?? [];
+    const target = targets.find((t) => t.page === from) ?? (targets.length === 1 ? targets[0] : undefined);
+    return target === undefined
+      ? O.none
+      : O.some(target.page === from ? `#${target.anchor}` : `${relative(from.path, target.page.path)}#${target.anchor}`);
+  };
+
+// -------------------------------------------------------------------------------------
+// fragments
+// -------------------------------------------------------------------------------------
+
+const isTypeScript = (language: string): boolean =>
+  ["", "ts", "typescript", "tsx", "js", "javascript", "jsx", "mjs", "cjs"].includes(language);
+
+const prose = (markdown: string, headingOffset: number, link?: (name: string) => O.Option<string>): string =>
+  `<div class="prose">${markdownToHtml(markdown, {
+    headingOffset,
+    code: (source, language) =>
+      isTypeScript(language) ? highlight(source, link === undefined ? {} : { link }) : escapeHtml(source),
+    href: (url) => (/^[a-z][a-z\d+.-]*:|^#|^\//i.test(url) ? url : url.replace(/\.md(#|$)/, ".html$1")),
+  })}</div>`;
+
+const codeBlock = (code: string, className: string, link?: (name: string) => O.Option<string>): string =>
+  `<pre class="code ${className}"><code>${highlight(code, link === undefined ? {} : { link })}</code></pre>`;
+
+const sourceLink = (config: Config, location: O.Option<M.Location>): string =>
+  pipe(
+    O.Do,
+    O.apS("base", config.sourceUrl),
+    O.apS("location", location),
+    O.match(
+      () => "",
+      ({ base, location }) =>
+        `<a class="source" href="${escapeHtml(`${base}${location.file}#L${location.line}`)}" title="View source">source</a>`,
+    ),
+  );
+
+const since = (d: M.Documentable): string =>
+  pipe(
+    d.since,
+    O.match(
+      () => "",
+      (version) => `<span class="since" title="Added in v${escapeHtml(version)}">v${escapeHtml(version)}</span>`,
+    ),
+  );
+
+const deprecatedBadge = (d: M.Documentable): string =>
+  d.deprecated ? '<span class="badge deprecated">deprecated</span>' : "";
+
+const exampleBlocks = (d: M.Documentable, link: (name: string) => O.Option<string>): string =>
+  d.examples.length === 0
+    ? ""
+    : `<div class="examples">${d.examples
+        .map(
+          (example, i) =>
+            `<figure class="example"><figcaption>Example${d.examples.length > 1 ? ` ${i + 1}` : ""}</figcaption>${codeBlock(example, "example-code", link)}</figure>`,
+        )
+        .join("")}</div>`;
+
+const kindLabel = (p: M.Printable): string => {
+  switch (p._tag) {
+    case "Class":
+      return "class";
+    case "Constant":
+      return "constant";
+    case "Export":
+      return "export";
+    case "Function":
+      return "function";
+    case "Interface":
+      return "interface";
+    case "TypeAlias":
+      return "type";
+  }
+};
+
+interface Rendering {
+  readonly site: Site;
+  readonly page: ModulePage;
+  readonly format: (signature: string) => string;
+  readonly link: (name: string) => O.Option<string>;
+}
+
+const declaration = (
+  r: Rendering,
+  d: M.Printable | Member,
+  kind: string,
+  level: 3 | 4,
+  members: string,
+): string => {
+  const id = r.page.anchors.items.get(d) ?? "";
+  const name = escapeHtml(d.name);
+  return [
+    `<article class="decl${d.deprecated ? " is-deprecated" : ""}" id="${escapeHtml(id)}" data-kind="${escapeHtml(kind)}">`,
+    `<header class="decl-header">`,
+    `<h${level} class="decl-name"><a class="anchor" href="#${escapeHtml(id)}" aria-label="Link to ${name}">#</a><code>${name}</code></h${level}>`,
+    `<span class="kind kind-${escapeHtml(kind.replace(/ /g, "-"))}">${escapeHtml(kind)}</span>`,
+    deprecatedBadge(d),
+    `<span class="spacer"></span>`,
+    since(d),
+    sourceLink(r.site.config, d.location),
+    `</header>`,
+    pipe(
+      d.description,
+      O.match(
+        () => "",
+        (description) => prose(description, level + 1, r.link),
+      ),
+    ),
+    codeBlock(Outline.signaturesOf(d).map(r.format).join("\n"), "signature", r.link),
+    exampleBlocks(d, r.link),
+    members,
+    `</article>`,
+  ].join("");
+};
+
+const printable = (r: Rendering, p: M.Printable): string => {
+  const members =
+    p._tag === "Class" && Outline.classMembers(p).length > 0
+      ? `<div class="members">${Outline.classMembers(p)
+          .map(({ kind, member }) => declaration(r, member, kind, 4, ""))
+          .join("")}</div>`
+      : "";
+  return declaration(r, p, kindLabel(p), 3, members);
+};
+
+// -------------------------------------------------------------------------------------
+// pages
+// -------------------------------------------------------------------------------------
+
+interface Layout {
+  readonly title: string;
+  readonly description: string;
+  /** Relative to `outDir`. */
+  readonly path: string;
+  readonly current: O.Option<ModulePage>;
+  readonly content: string;
+  readonly toc: string;
+}
+
+const sidebar = (s: Site, layout: Layout): string => {
+  const root = rootOf(layout.path);
+  const items = s.pages
+    .map((page) => {
+      const current = O.exists((c: ModulePage) => c === page)(layout.current);
+      return `<li><a href="${escapeHtml(root + page.path)}"${current ? ' aria-current="page"' : ""}>${escapeHtml(page.title)}</a></li>`;
+    })
+    .join("");
+  const link = (path: string, text: string) =>
+    `<a class="nav-link" href="${escapeHtml(root + path)}"${layout.path === path ? ' aria-current="page"' : ""}>${text}</a>`;
+  return `<nav class="sidebar-nav" aria-label="Modules">${link("index.html", "Home")}${link("modules/index.html", "Modules")}<ul class="module-list">${items}</ul></nav>`;
+};
+
+const homepageLink = (config: Config): string =>
+  config.projectHomepage === ""
+    ? ""
+    : `<a class="topbar-link" href="${escapeHtml(config.projectHomepage)}">${
+        /github\.com/i.test(config.projectHomepage) ? "GitHub" : "Homepage"
+      }</a>`;
+
+const layout = (s: Site, l: Layout): string => {
+  const root = rootOf(l.path);
+  const { config } = s;
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="fp-ts-docs">
+<title>${escapeHtml(l.title === config.projectName ? l.title : `${l.title} · ${config.projectName}`)}</title>
+<meta name="description" content="${escapeHtml(l.description)}">
+<link rel="stylesheet" href="${root}assets/style.css">
+<script>try{var t=localStorage.getItem("fp-ts-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+${config.enableSearch ? `<script defer src="${root}assets/search-index.js"></script>\n` : ""}<script defer src="${root}assets/app.js"></script>
+</head>
+<body data-root="${escapeHtml(root)}">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+<button class="icon-button menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false"><span></span></button>
+<a class="brand" href="${root}index.html">${escapeHtml(config.projectName)}</a>
+${config.enableSearch ? '<button class="search-trigger" type="button" aria-label="Search"><span>Search</span><kbd>/</kbd></button>' : '<span class="topbar-space"></span>'}
+<nav class="topbar-links">${homepageLink(config)}<button class="icon-button theme-toggle" type="button" aria-label="Toggle color theme" title="Toggle color theme"></button></nav>
+</header>
+<div class="layout">
+<aside class="sidebar">${sidebar(s, l)}</aside>
+<main id="content" class="content">${l.content}</main>
+<aside class="toc">${l.toc}</aside>
+</div>
+${
+  config.enableSearch
+    ? `<div class="search" hidden><div class="search-backdrop"></div><div class="search-panel" role="dialog" aria-modal="true" aria-label="Search">
+<input class="search-input" type="search" placeholder="Search the API" autocomplete="off" spellcheck="false" aria-label="Search the API">
+<ul class="search-results" role="listbox"></ul>
+<div class="search-help"><kbd>↑</kbd><kbd>↓</kbd> to move, <kbd>Enter</kbd> to open, <kbd>Esc</kbd> to close</div>
+</div></div>\n`
+    : ""
+}<footer class="footer">Generated by <a href="https://github.com/velocityzen/fp-ts-docs">fp-ts-docs</a></footer>
+</body>
+</html>
+`;
+};
+
+const firstSentence = (markdown: string): string => {
+  const text = markdown
+    .split(/\n\s*\n/)[0]
+    ?.replace(/```[\s\S]*?```/g, "")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[`*_~#>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text === undefined ? "" : (/^.*?[.!?](?=\s|$)/.exec(text)?.[0] ?? text);
+};
+
+const tocList = (page: ModulePage): string => {
+  const categories = Outline.categories(page.module);
+  if (categories.length === 0) return "";
+  const items = categories
+    .map((category) => {
+      const id = page.anchors.categories.get(category.name) ?? "";
+      const children = category.items
+        .map((p) => {
+          const anchor = page.anchors.items.get(p) ?? "";
+          return `<li><a href="#${escapeHtml(anchor)}"${p.deprecated ? ' class="is-deprecated"' : ""}>${escapeHtml(p.name)}</a></li>`;
+        })
+        .join("");
+      return `<li><a class="toc-category" href="#${escapeHtml(id)}">${escapeHtml(category.name)}</a><ul>${children}</ul></li>`;
+    })
+    .join("");
+  return `<nav class="toc-nav" aria-label="On this page"><div class="toc-title">On this page</div><ul>${items}</ul></nav>`;
+};
+
+const modulePage = (s: Site, page: ModulePage): string => {
+  const { module } = page;
+  const link = typeLink(s, page);
+  const r: Rendering = {
+    site: s,
+    page,
+    format: formatSignature({ printWidth: s.config.printWidth, singleQuote: s.config.singleQuote }),
+    link,
+  };
+  const categories = Outline.categories(module)
+    .map((category) => {
+      const id = page.anchors.categories.get(category.name) ?? "";
+      return `<section class="category" id="${escapeHtml(id)}"><h2 class="category-title"><a href="#${escapeHtml(id)}">${escapeHtml(category.name)}</a></h2>${category.items
+        .map((p) => printable(r, p))
+        .join("")}</section>`;
+    })
+    .join("");
+  const content = [
+    `<article class="module">`,
+    `<header class="module-header">`,
+    `<div class="eyebrow">Module</div>`,
+    `<h1 id="${escapeHtml(page.anchors.overview)}">${escapeHtml(page.title)}</h1>`,
+    `<div class="module-meta">${since(module)}${deprecatedBadge(module)}${sourceLink(s.config, module.location)}</div>`,
+    pipe(
+      module.description,
+      O.match(
+        () => "",
+        (description) => prose(description, 2, link),
+      ),
+    ),
+    exampleBlocks(module, link),
+    `</header>`,
+    categories,
+    `</article>`,
+  ].join("");
+  const description = pipe(
+    module.description,
+    O.map(firstSentence),
+    O.getOrElse(() => `${page.title} module`),
+  );
+  return layout(s, { title: page.title, description, path: page.path, current: O.some(page), content, toc: tocList(page) });
+};
+
+const modulesIndex = (s: Site): string => {
+  const rows = s.pages
+    .map((page) => {
+      const description = pipe(
+        page.module.description,
+        O.map(firstSentence),
+        O.getOrElse(() => ""),
+      );
+      return `<li class="module-card"><a href="${escapeHtml(relative("modules/index.html", page.path))}"><span class="module-card-title">${escapeHtml(page.title)}</span>${since(page.module)}</a>${
+        description === "" ? "" : `<p>${escapeHtml(description)}</p>`
+      }</li>`;
+    })
+    .join("");
+  return layout(s, {
+    title: "Modules",
+    description: `The modules of ${s.config.projectName}`,
+    path: "modules/index.html",
+    current: O.none,
+    content: `<header class="module-header"><h1>Modules</h1></header><ul class="module-cards">${rows}</ul>`,
+    toc: "",
+  });
+};
+
+const stripFrontMatter = (markdown: string): string => markdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
+
+const homePage = (s: Site, markdown: O.Option<string>): string =>
+  layout(s, {
+    title: s.config.projectName,
+    description: pipe(
+      markdown,
+      O.map(firstSentence),
+      O.getOrElse(() => `${s.config.projectName} documentation`),
+    ),
+    path: "index.html",
+    current: O.none,
+    content: pipe(
+      markdown,
+      O.match(
+        () => `<header class="module-header"><h1>${escapeHtml(s.config.projectName)}</h1></header>`,
+        (text) => prose(text, 1),
+      ),
+    ),
+    toc: "",
+  });
+
+// -------------------------------------------------------------------------------------
+// search
+// -------------------------------------------------------------------------------------
+
+/**
+ * One searchable thing: a module or a declaration.
+ *
+ * @category model
+ * @since 0.1.0
+ */
+export interface SearchEntry {
+  /** Name. */
+  readonly n: string;
+  /** Kind. */
+  readonly k: string;
+  /** Module title. */
+  readonly m: string;
+  /** URL relative to the site root. */
+  readonly u: string;
+  /** First sentence of the description. */
+  readonly d: string;
+  /** Deprecated. */
+  readonly x?: 1;
+}
+
+const searchEntries = (s: Site): ReadonlyArray<SearchEntry> =>
+  s.pages.flatMap((page) => {
+    const describe = (d: M.Documentable) =>
+      pipe(
+        d.description,
+        O.map(firstSentence),
+        O.getOrElse(() => ""),
+      );
+    const entry = (d: M.Documentable, name: string, kind: string, anchor: string): SearchEntry => ({
+      n: name,
+      k: kind,
+      m: page.title,
+      u: `${page.path}#${anchor}`,
+      d: describe(d),
+      ...(d.deprecated ? { x: 1 as const } : {}),
+    });
+    return [
+      { n: page.title, k: "module", m: page.title, u: page.path, d: describe(page.module) },
+      ...M.printables(page.module).flatMap((p) => [
+        entry(p, p.name, kindLabel(p), page.anchors.items.get(p) ?? ""),
+        ...(p._tag === "Class"
+          ? Outline.classMembers(p).map(({ kind, member }) =>
+              entry(member, `${p.name}.${member.name}`, kind, page.anchors.items.get(member) ?? ""),
+            )
+          : []),
+      ]),
+    ];
+  });
+
+/**
+ * The search index as a script, so the site also searches from `file://`.
+ *
+ * @category printers
+ * @since 0.1.0
+ */
+export const searchIndexScript = (entries: ReadonlyArray<SearchEntry>): string =>
+  `window.FP_TS_DOCS_SEARCH=${JSON.stringify(entries).replace(/</g, "\\u003c")};\n`;
+
+// -------------------------------------------------------------------------------------
+// renderer
+// -------------------------------------------------------------------------------------
+
+/** The theme's files, shipped next to `dist`. */
+const themeDirectory = fileURLToPath(new URL("../theme/", import.meta.url));
+
+const THEME_FILES = ["style.css", "app.js"] as const;
+
+const readOptional =
+  (path: string): RTE.ReaderTaskEither<Environment, string, O.Option<string>> =>
+  ({ fileSystem }) =>
+    pipe(
+      fileSystem.exists(path),
+      TE.chain((exists) => (exists ? pipe(fileSystem.readFile(path), TE.map(O.some)) : TE.right(O.none))),
+    );
+
+/** The home page's Markdown: `docs/index.md` when it says more than its front matter, else the README. */
+const homeMarkdown: RTE.ReaderTaskEither<Environment, string, O.Option<string>> = (env) =>
+  pipe(
+    readOptional(NodePath.resolve(env.cwd, env.config.outDir, "index.md"))(env),
+    TE.map(O.map(stripFrontMatter)),
+    TE.map(O.filter((text) => text.trim() !== "")),
+    TE.chain((index) =>
+      O.isSome(index)
+        ? TE.right(index)
+        : pipe(
+            readOptional(NodePath.join(env.cwd, "README.md"))(env),
+            TE.map(
+              O.map((readme) =>
+                pipe(
+                  env.config.sourceUrl,
+                  O.match(
+                    () => readme,
+                    // README links are relative to the repository, not to the site.
+                    (base) =>
+                      readme.replace(
+                        /(\]\()(?![a-z][a-z\d+.-]*:|#|\/)(?:\.\/)?([^)\s]+)/gi,
+                        (_m, open: string, url: string) => `${open}${base}${url}`,
+                      ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+    ),
+  );
+
+/**
+ * @category renderers
+ * @since 0.1.0
+ */
+export const renderer: Renderer = {
+  name: "html",
+  render: (modules) => (env) => {
+    const { config, cwd, fileSystem } = env;
+    const out = (path: string) => NodePath.resolve(cwd, config.outDir, ...path.split("/"));
+    const s = site(config, modules);
+    return pipe(
+      THEME_FILES,
+      TE.traverseArray((name) =>
+        pipe(
+          fileSystem.readFile(NodePath.join(themeDirectory, name)),
+          TE.map((content) => File(out(`assets/${name}`), content, true)),
+        ),
+      ),
+      TE.bindTo("assets"),
+      TE.bind("home", () => homeMarkdown(env)),
+      TE.map(({ assets, home }) => ({
+        clean: [NodePath.posix.join(config.outDir.replace(/\\/g, "/"), "modules", "**", "*.html")],
+        files: [
+          ...assets,
+          File(out("index.html"), homePage(s, home), true),
+          File(out("modules/index.html"), modulesIndex(s), true),
+          ...s.pages.map((page) => File(out(page.path), modulePage(s, page), true)),
+          ...(config.enableSearch ? [File(out("assets/search-index.js"), searchIndexScript(searchEntries(s)), true)] : []),
+          ...(config.outputs.includes("markdown") ? [] : [File(out(".nojekyll"), "", true)]),
+        ],
+      })),
+    );
+  },
+};
+

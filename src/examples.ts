@@ -1,0 +1,553 @@
+/**
+ * `@example` blocks are type-checked and run, as docs-ts did with ts-node,
+ * but without it:
+ *
+ * 1. every example becomes a virtual TypeScript file next to the project,
+ *    with imports of the package rewritten to `srcDir` and `assert` imported
+ *    when it is used;
+ * 2. the TypeScript 6 compiler type-checks them with the project's sources
+ *    and emits ES modules into a temporary folder (so examples may use
+ *    top-level `await`);
+ * 3. each example runs in its own Node process, several at a time, so a
+ *    failing or hanging example is reported by name and cannot take the
+ *    others down.
+ *
+ * Every documented declaration's examples run, class members and re-exports
+ * included.
+ *
+ * @since 0.1.0
+ */
+import { execFile } from "node:child_process";
+import { createRequire } from "node:module";
+import * as os from "node:os";
+import * as NodePath from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { inspect } from "node:util";
+import { Worker } from "node:worker_threads";
+import * as E from "fp-ts/lib/Either.js";
+import * as O from "fp-ts/lib/Option.js";
+import * as RA from "fp-ts/lib/ReadonlyArray.js";
+import type * as RTE from "fp-ts/lib/ReaderTaskEither.js";
+import * as N from "fp-ts/lib/number.js";
+import * as Ord from "fp-ts/lib/Ord.js";
+import * as T from "fp-ts/lib/Task.js";
+import * as TE from "fp-ts/lib/TaskEither.js";
+import { pipe } from "fp-ts/lib/function.js";
+import { AsyncIterable as AI } from "fp-ts-iterators";
+import type { Config } from "./config.ts";
+import type { Environment } from "./environment.ts";
+import { File, writeAll } from "./file-system.ts";
+import type * as M from "./model.ts";
+import { printables } from "./model.ts";
+import * as Outline from "./outline.ts";
+import { compilerOptions, emitProgram, type Problem, type SourceFiles, ts } from "./typescript.ts";
+
+// -------------------------------------------------------------------------------------
+// model
+// -------------------------------------------------------------------------------------
+
+/**
+ * One `@example` block and where it was written.
+ *
+ * @category model
+ * @since 0.1.0
+ */
+export interface Example {
+  /** The module's file, relative to `cwd`. */
+  readonly file: string;
+  /** The documented declaration; `None` for the module's own examples. */
+  readonly owner: O.Option<string>;
+  /** Position among the owner's examples, from 0. */
+  readonly index: number;
+  readonly code: string;
+}
+
+/**
+ * How an example is named in messages: `lib/Iterable.ts#map example 2`.
+ *
+ * @category utils
+ * @since 0.1.0
+ */
+export const label = (example: Example): string =>
+  `${example.file}${pipe(
+    example.owner,
+    O.match(
+      () => "",
+      (name) => `#${name}`,
+    ),
+  )} example ${example.index + 1}`;
+
+const fromDocumentable =
+  (file: string, owner: O.Option<string>) =>
+  (d: M.Documentable): ReadonlyArray<Example> =>
+    d.examples.map((code, index) => ({ file, owner, index, code }));
+
+/**
+ * Every example of the modules: the module's own, then each declaration's,
+ * then each class member's.
+ *
+ * @category utils
+ * @since 0.1.0
+ */
+export const examples = (modules: ReadonlyArray<M.Module>): ReadonlyArray<Example> =>
+  pipe(
+    modules,
+    RA.flatMap((module) => [
+      ...fromDocumentable(module.file, O.none)(module),
+      ...pipe(
+        printables(module),
+        RA.flatMap((p) => [
+          ...fromDocumentable(module.file, O.some(p.name))(p),
+          ...(p._tag === "Class"
+            ? Outline.classMembers(p).flatMap(({ member }) =>
+                fromDocumentable(module.file, O.some(`${p.name}.${member.name}`))(member),
+              )
+            : []),
+        ]),
+      ),
+    ]),
+  );
+
+// -------------------------------------------------------------------------------------
+// source rewriting
+// -------------------------------------------------------------------------------------
+
+const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Points imports of the package itself (`name`, `name/Module`, and the
+ * `name/lib/Module`, `es6`, `dist`, `build` and `src` forms) at `target`,
+ * the source directory, so examples run against the sources.
+ *
+ * @category utils
+ * @since 0.1.0
+ */
+export const rewriteImports = (projectName: string, target: string): ((code: string) => string) => {
+  const pattern = new RegExp(
+    `(\\bfrom\\s*|\\bimport\\s*\\(\\s*|\\bimport\\s+|\\brequire\\s*\\(\\s*)(['"])${escapeRegExp(projectName)}` +
+      `(?:/(?:lib|es6|dist|build|src)(?=/|\\2))?(/[^'"]*)?\\2`,
+    "g",
+  );
+  return (code) =>
+    code.replace(
+      pattern,
+      (_match, prefix: string, quote: string, rest: string | undefined) => `${prefix}${quote}${target}${rest ?? ""}${quote}`,
+    );
+};
+
+const usesAssert = /\bassert\s*[.(]/;
+const bindsAssert =
+  /\bimport\s+(?:\*\s*as\s+assert\b|assert\b|\{[^}]*\bassert\b[^}]*\})|\b(?:const|let|var)\s+assert\b/;
+
+/**
+ * Imports `node:assert` when the example uses `assert` without binding it.
+ * The import goes last (imports are hoisted), so line numbers in messages
+ * match the example as written.
+ *
+ * @category utils
+ * @since 0.1.0
+ */
+export const addAssertImport = (code: string): string =>
+  usesAssert.test(code) && !bindsAssert.test(code) ? `${code}\nimport assert from "node:assert";` : code;
+
+// -------------------------------------------------------------------------------------
+// compiling
+// -------------------------------------------------------------------------------------
+
+/** Where the virtual example files live: never written, but imports resolve from here. */
+const VIRTUAL_DIRECTORY = ".fp-ts-docs-examples";
+
+const toPosix = (path: string): string => path.replace(/\\/g, "/");
+
+const relativeSpecifier = (from: string, to: string): string => {
+  const relative = toPosix(NodePath.relative(from, to));
+  return relative.startsWith(".") ? relative : relative === "" ? "." : `./${relative}`;
+};
+
+const stem = (example: Example): string =>
+  [
+    NodePath.posix.basename(example.file).replace(/\.[cm]?tsx?$/, ""),
+    O.getOrElse(() => "module")(example.owner),
+    String(example.index),
+  ]
+    .join("-")
+    .replace(/[^\w.-]/g, "_");
+
+/**
+ * An example as a virtual source file.
+ *
+ * @category model
+ * @since 0.1.0
+ */
+export interface Prepared {
+  readonly example: Example;
+  readonly fileName: string;
+  readonly text: string;
+}
+
+/**
+ * @category utils
+ * @since 0.1.0
+ */
+export const prepare =
+  (cwd: string, config: Pick<Config, "projectName" | "srcDir">) =>
+  (all: ReadonlyArray<Example>): ReadonlyArray<Prepared> => {
+    const directory = NodePath.join(cwd, VIRTUAL_DIRECTORY);
+    const rewrite = rewriteImports(config.projectName, relativeSpecifier(directory, NodePath.resolve(cwd, config.srcDir)));
+    return all.map((example, n) => ({
+      example,
+      fileName: toPosix(NodePath.join(directory, `${String(n).padStart(4, "0")}-${stem(example)}.ts`)),
+      text: `${addAssertImport(rewrite(example.code))}\n`,
+    }));
+  };
+
+const hasNodeTypes = (cwd: string): boolean => {
+  try {
+    createRequire(NodePath.join(cwd, "package.json")).resolve("@types/node/package.json");
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The compiler options for examples: the project's tsconfig, unused names
+ * allowed, then `examplesCompilerOptions`, then what running them needs (ES
+ * modules emitted to `outDir`, every example a module so it may use
+ * top-level `await`). Node's types are added when installed, so `assert`
+ * type-checks.
+ *
+ * @category utils
+ * @since 0.1.0
+ */
+export const examplesCompilerOptions = (
+  cwd: string,
+  config: Pick<Config, "tsconfig" | "examplesCompilerOptions">,
+  outDir: string,
+): E.Either<string, ts.CompilerOptions> =>
+  pipe(
+    compilerOptions(
+      cwd,
+      config.tsconfig,
+      { strict: true },
+      {
+        noUnusedLocals: false,
+        noUnusedParameters: false,
+        ...config.examplesCompilerOptions,
+        noEmit: false,
+        noEmitOnError: false,
+        outDir,
+        rootDir: cwd,
+        moduleDetection: "force",
+        declaration: false,
+        declarationMap: false,
+        emitDeclarationOnly: false,
+        isolatedDeclarations: false,
+        composite: false,
+        incremental: false,
+        sourceMap: true,
+        module: "esnext",
+        moduleResolution: "bundler",
+        allowSyntheticDefaultImports: true,
+        rewriteRelativeImportExtensions: true,
+      },
+    ),
+    E.map((options) => ({
+      ...options,
+      target:
+        options.target === undefined || options.target < ts.ScriptTarget.ES2017 ? ts.ScriptTarget.ES2022 : options.target,
+      // TypeScript 6 includes no `@types` package unless `types` lists it
+      types:
+        options.types?.includes("node") === true || !hasNodeTypes(cwd)
+          ? options.types
+          : [...(options.types ?? []), "node"],
+    })),
+  );
+
+/**
+ * A compiled example, ready to run.
+ *
+ * @category model
+ * @since 0.1.0
+ */
+export interface Entry {
+  readonly prepared: Prepared;
+  /** The emitted JavaScript module. */
+  readonly path: string;
+}
+
+/**
+ * @category model
+ * @since 0.1.0
+ */
+export interface Compiled {
+  readonly files: ReadonlyArray<File>;
+  readonly entries: ReadonlyArray<Entry>;
+}
+
+const problemMessage =
+  (byFile: ReadonlyMap<string, Prepared>) =>
+  (problem: Problem): ReadonlyArray<string> =>
+    pipe(
+      problem.file,
+      O.match(
+        () => [problem.message],
+        (file) =>
+          pipe(
+            O.fromNullable(byFile.get(file)),
+            O.match(
+              () => [],
+              (p) => [`${label(p.example)}, line ${problem.line + 1}: ${problem.message}`],
+            ),
+          ),
+      ),
+    );
+
+/**
+ * Type-checks and emits the examples with the sources they import. Errors
+ * in the project's own files are left to its build.
+ *
+ * @category utils
+ * @since 0.1.0
+ */
+export const compile = (
+  options: ts.CompilerOptions,
+  prepared: ReadonlyArray<Prepared>,
+  shared?: SourceFiles,
+): E.Either<ReadonlyArray<string>, Compiled> => {
+  const { problems, outputs } = emitProgram(options, new Map(prepared.map((p) => [p.fileName, p.text])), shared);
+  const byFile = new Map(prepared.map((p) => [p.fileName, p]));
+  const errors = problems.flatMap(problemMessage(byFile));
+  if (errors.length > 0) return E.left(errors);
+  const entries = prepared.flatMap((p) => {
+    const output = outputs.find((o) => o.fileName.endsWith(".js") && o.sources.includes(p.fileName));
+    return output === undefined ? [] : [{ prepared: p, path: output.fileName }];
+  });
+  return E.right({ files: outputs.map((o) => File(o.fileName, o.text, true)), entries });
+};
+
+// -------------------------------------------------------------------------------------
+// running
+// -------------------------------------------------------------------------------------
+
+const extension = NodePath.extname(fileURLToPath(import.meta.url));
+const hooks = new URL(`./example-hooks${extension}`, import.meta.url).href;
+const workerEntry = new URL(`./example-worker${extension}`, import.meta.url);
+
+const MAX_ERROR_LINES = 20;
+const MAX_OUTPUT = 16 * 1024 * 1024;
+
+/** A stack frame of the tool's own, not of the example. */
+const isOwnFrame = (line: string): boolean =>
+  line.includes("node:internal/") || line.includes(workerEntry.href) || line.includes(fileURLToPath(workerEntry));
+
+/**
+ * The interesting part of a crashed process's output: Node's own source
+ * excerpt and internal stack frames go, and the example's path reads
+ * `example`.
+ */
+const describeFailure = (stderr: string, fileName: string): string => {
+  const lines = stderr.split(fileName).join("example").split("\n");
+  // An excerpt of Node's internals: location, code line, caret.
+  const caret = lines[0]?.startsWith("node:internal/") === true ? lines.findIndex((l) => /^\s*\^\s*$/.test(l)) : -1;
+  const body = lines.slice(caret + 1).filter((line) => !/^Node\.js v\d/.test(line));
+  // The error's own properties follow its stack, after a ` {`.
+  const lastFrame = body.findLastIndex((line) => /^\s+at /.test(line));
+  const kept = (lastFrame < 0 ? body : body.slice(0, lastFrame + 1))
+    .filter((line) => !isOwnFrame(line))
+    .map((line) => line.replace(/ \{$/, ""))
+    .join("\n")
+    .trim();
+  if (kept.length === 0) return "";
+  const keptLines = kept.split("\n");
+  return (keptLines.length > MAX_ERROR_LINES ? [...keptLines.slice(0, MAX_ERROR_LINES), "..."] : keptLines)
+    .map((line) => `  ${line}`)
+    .join("\n");
+};
+
+/**
+ * Runs one compiled example in a fresh Node process. `Some` describes the
+ * failure.
+ *
+ * @category utils
+ * @since 0.1.0
+ */
+export const run =
+  (cwd: string, timeout: number) =>
+  (entry: Entry): T.Task<O.Option<string>> =>
+  () =>
+    new Promise((resolve) => {
+      execFile(
+        process.execPath,
+        ["--enable-source-maps", "--disable-warning=ExperimentalWarning", "--import", hooks, entry.path],
+        { cwd, timeout, maxBuffer: MAX_OUTPUT, env: { ...process.env, FP_TS_DOCS_ROOT: cwd } },
+        (error, _stdout, stderr) => {
+          if (error === null) return resolve(O.none);
+          const reason = error.killed
+            ? `  did not finish in ${timeout} ms`
+            : describeFailure(stderr, entry.prepared.fileName) || exited(error.code ?? error.signal);
+          resolve(O.some(`${label(entry.prepared.example)} failed:\n${reason}`));
+        },
+      );
+    });
+
+/** The reason for a failure that printed nothing. */
+const exited = (code: number | string | null | undefined): string => `  exited with code ${String(code)}`;
+
+/** What a worker threw: an error's stack, or what Node prints for any other value. */
+const describeError = (error: unknown, fileName: string): string =>
+  describeFailure(error instanceof Error ? (error.stack ?? String(error)) : `Uncaught ${inspect(error)}`, fileName);
+
+/**
+ * Runs one compiled example in a fresh worker thread: much quicker to start
+ * than a process, with modules and globals of its own, but the process's
+ * working directory. `Some` describes the failure.
+ *
+ * @category utils
+ * @since 0.1.0
+ */
+export const runInWorker =
+  (cwd: string, timeout: number) =>
+  (entry: Entry): T.Task<O.Option<string>> =>
+  () =>
+    new Promise((resolve) => {
+      const worker = new Worker(workerEntry, {
+        workerData: pathToFileURL(entry.path).href,
+        env: { ...process.env, FP_TS_DOCS_ROOT: cwd },
+        execArgv: [],
+        stdout: true,
+        stderr: true,
+      });
+      worker.stdout.resume();
+      const stderr: Array<string> = [];
+      let stderrLength = 0;
+      worker.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+        if (stderrLength < MAX_OUTPUT) stderr.push(chunk);
+        stderrLength += chunk.length;
+      });
+      let thrown: O.Option<string> = O.none;
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        void worker.terminate();
+      }, timeout);
+      worker.on("error", (error) => {
+        thrown = O.some(describeError(error, entry.prepared.fileName));
+      });
+      // The exit code is known before the last of stderr arrives: both are awaited.
+      let exitCode: number | undefined;
+      let stderrEnded = false;
+      const settle = () => {
+        if (exitCode === undefined || !stderrEnded) return;
+        clearTimeout(timer);
+        const reason: O.Option<string> = timedOut
+          ? O.some(`  did not finish in ${timeout} ms`)
+          : O.isSome(thrown)
+            ? thrown
+            : exitCode !== 0
+              ? O.some(describeFailure(stderr.join(""), entry.prepared.fileName) || exited(exitCode))
+              : O.none;
+        resolve(pipe(reason, O.map((r) => `${label(entry.prepared.example)} failed:\n${r}`)));
+      };
+      worker.stderr.on("end", () => {
+        stderrEnded = true;
+        settle();
+      });
+      worker.on("exit", (code) => {
+        exitCode = code;
+        settle();
+      });
+    });
+
+/**
+ * How many examples run at once.
+ *
+ * @category utils
+ * @since 0.1.0
+ */
+export const concurrency = (): number => Math.max(1, Math.min(8, os.availableParallelism()));
+
+/**
+ * Runs the examples, `concurrency()` at a time; the failures, in example
+ * order. They run in worker threads when the process works in the project's
+ * directory, as the command line does, and in processes started there
+ * otherwise, so an example always sees the project as its working directory.
+ *
+ * @category utils
+ * @since 0.1.0
+ */
+export const runAll =
+  (cwd: string, timeout: number) =>
+  (entries: ReadonlyArray<Entry>): T.Task<ReadonlyArray<string>> =>
+    pipe(
+      AI.fromIterable(entries),
+      // Results arrive as examples finish: the index puts them back in order.
+      AI.flatMapTaskWithIndex((i, entry) =>
+        pipe(
+          runner(cwd, timeout)(entry),
+          T.map((failure) => [i, failure] as const),
+        ),
+      ),
+      AI.toArrayLimited(concurrency()),
+      T.map((results) =>
+        pipe(
+          results,
+          RA.sort(byIndex),
+          RA.filterMap(([, failure]) => failure),
+        ),
+      ),
+    );
+
+const runner = (cwd: string, timeout: number): ((entry: Entry) => T.Task<O.Option<string>>) =>
+  NodePath.resolve(process.cwd()) === NodePath.resolve(cwd) ? runInWorker(cwd, timeout) : run(cwd, timeout);
+
+const byIndex: Ord.Ord<readonly [number, unknown]> = pipe(
+  N.Ord,
+  Ord.contramap(([i]: readonly [number, unknown]) => i),
+);
+
+// -------------------------------------------------------------------------------------
+// stage
+// -------------------------------------------------------------------------------------
+
+/**
+ * Type-checks and runs every example, unless `runExamples` is off. All
+ * failures are reported together.
+ *
+ * @category stages
+ * @since 0.1.0
+ */
+export const checkExamples =
+  (modules: ReadonlyArray<M.Module>): RTE.ReaderTaskEither<Environment, string, void> =>
+  ({ config, cwd, fileSystem, logger, sourceFiles: shared }) => {
+    const all = examples(modules);
+    if (!config.runExamples || all.length === 0) return TE.right(undefined);
+    return TE.bracket(
+      fileSystem.makeTemporaryDirectory("fp-ts-docs-examples-"),
+      (directory) =>
+        pipe(
+          TE.fromIO(logger.info(`Type-checking ${all.length} example${all.length === 1 ? "" : "s"}`)),
+          TE.chainEitherK(() =>
+            pipe(
+              examplesCompilerOptions(cwd, config, directory),
+              E.chain((options) =>
+                pipe(
+                  compile(options, prepare(cwd, config)(all), shared),
+                  E.mapLeft((errors) => `Examples do not type-check:\n${errors.join("\n")}`),
+                ),
+              ),
+            ),
+          ),
+          TE.chainFirst((compiled) =>
+            writeAll(
+              fileSystem,
+              concurrency(),
+            )([...compiled.files, File(NodePath.join(directory, "package.json"), '{ "type": "module" }\n', true)]),
+          ),
+          TE.chainFirstIOK(() => logger.info(`Running ${all.length} example${all.length === 1 ? "" : "s"}`)),
+          TE.chain((compiled) => TE.fromTask(runAll(cwd, config.exampleTimeout)(compiled.entries))),
+          TE.chain((failures) => (failures.length === 0 ? TE.right(undefined) : TE.left(failures.join("\n\n")))),
+        ),
+      (directory) => fileSystem.removeDirectory(directory),
+    );
+  };

@@ -1,0 +1,137 @@
+/**
+ * The file system the pipeline uses, as a capability so tests can swap in
+ * an in-memory one.
+ *
+ * @since 0.1.0
+ */
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as NodePath from "node:path";
+import * as E from "fp-ts/lib/Either.js";
+import * as RA from "fp-ts/lib/ReadonlyArray.js";
+import * as TE from "fp-ts/lib/TaskEither.js";
+import { pipe } from "fp-ts/lib/function.js";
+import { AsyncIterableEither as AIE } from "fp-ts-iterators";
+
+/**
+ * A file to write. `overwrite: false` keeps a file that already exists, as
+ * docs-ts does for `index.md`.
+ *
+ * @category model
+ * @since 0.1.0
+ */
+export interface File {
+  readonly path: string;
+  readonly content: string;
+  readonly overwrite: boolean;
+}
+
+/**
+ * @category constructors
+ * @since 0.1.0
+ */
+export const File = (path: string, content: string, overwrite: boolean): File => ({ path, content, overwrite });
+
+/**
+ * @category model
+ * @since 0.1.0
+ */
+export interface FileSystem {
+  readonly readFile: (path: string) => TE.TaskEither<string, string>;
+  readonly writeFile: (path: string, content: string) => TE.TaskEither<string, void>;
+  readonly exists: (path: string) => TE.TaskEither<string, boolean>;
+  /** Deletes the files matching a glob, relative to `cwd`. */
+  readonly remove: (cwd: string, pattern: string) => TE.TaskEither<string, void>;
+  /** Deletes a directory and what it holds. */
+  readonly removeDirectory: (path: string) => TE.TaskEither<string, void>;
+  /** Creates a fresh directory in the system's temporary folder; its real path. */
+  readonly makeTemporaryDirectory: (prefix: string) => TE.TaskEither<string, string>;
+  /** Files matching a glob relative to `cwd`, minus `exclude` globs. Paths are relative, with `/`. */
+  readonly search: (
+    cwd: string,
+    pattern: string,
+    exclude: ReadonlyArray<string>,
+  ) => TE.TaskEither<string, ReadonlyArray<string>>;
+}
+
+const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** One promise-returning call, as a `TaskEither` with the error's message. */
+const attempt = <A>(f: () => Promise<A>): TE.TaskEither<string, A> => TE.tryCatch(f, message);
+
+/**
+ * Whether a relative path matches any of the globs. A leading `./` on either
+ * side is ignored, as glob tools do.
+ *
+ * @category utils
+ * @since 0.1.0
+ */
+export const isExcluded =
+  (exclude: ReadonlyArray<string>) =>
+  (path: string): boolean => {
+    const normalized = toPosix(path).replace(/^\.\//, "");
+    return exclude.some((pattern) => NodePath.posix.matchesGlob(normalized, toPosix(pattern).replace(/^\.\//, "")));
+  };
+
+/**
+ * @category utils
+ * @since 0.1.0
+ */
+export const toPosix = (path: string): string => path.split(NodePath.sep).join("/");
+
+/**
+ * The file system of the machine.
+ *
+ * @category instances
+ * @since 0.1.0
+ */
+export const nodeFileSystem: FileSystem = {
+  readFile: (path) => attempt(() => fs.promises.readFile(path, "utf8")),
+  writeFile: (path, content) =>
+    pipe(
+      attempt(() => fs.promises.mkdir(NodePath.dirname(path), { recursive: true })),
+      TE.chain(() => attempt(() => fs.promises.writeFile(path, content, "utf8"))),
+    ),
+  exists: (path) => TE.fromEither(E.tryCatch(() => fs.existsSync(path), message)),
+  remove: (cwd, pattern) =>
+    pipe(
+      TE.fromEither(E.tryCatch(() => fs.globSync(toPosix(pattern), { cwd }), message)),
+      TE.chain(TE.traverseSeqArray((file) => attempt(() => fs.promises.rm(NodePath.resolve(cwd, file), { force: true })))),
+      TE.asUnit,
+    ),
+  removeDirectory: (path) => attempt(() => fs.promises.rm(path, { recursive: true, force: true })),
+  makeTemporaryDirectory: (prefix) =>
+    pipe(
+      attempt(() => fs.promises.mkdtemp(NodePath.join(os.tmpdir(), prefix))),
+      TE.chain((directory) => attempt(() => fs.promises.realpath(directory))),
+    ),
+  search: (cwd, pattern, exclude) =>
+    pipe(
+      E.tryCatch(() => fs.globSync(toPosix(pattern), { cwd }), message),
+      E.map((files) =>
+        pipe(
+          files,
+          RA.map(toPosix),
+          RA.filter((file) => !isExcluded(exclude)(file)),
+          RA.sort({ compare: (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0), equals: (a, b) => a === b }),
+        ),
+      ),
+      TE.fromEither,
+    ),
+};
+
+/**
+ * Writes files, `concurrency` at a time, stopping at the first failure.
+ *
+ * @category utils
+ * @since 0.1.0
+ */
+export const writeAll =
+  (fileSystem: FileSystem, concurrency: number) =>
+  (files: ReadonlyArray<File>): TE.TaskEither<string, void> =>
+    pipe(
+      AIE.fromIterable<File, string>(files),
+      AIE.flatMapTaskEither((file) => fileSystem.writeFile(file.path, file.content)),
+      AIE.toArrayLimited(concurrency),
+      TE.map(() => undefined),
+    );

@@ -1,0 +1,58 @@
+import * as hegel from "@hegeldev/hegel";
+import * as gs from "@hegeldev/hegel/generators";
+import { expect, test } from "vitest";
+import { parseComment, unwrap } from "../../src/comment.ts";
+import { addAssertImport, rewriteImports } from "../../src/examples.ts";
+import { escapeHtml, highlight } from "../../src/highlight.ts";
+import { markdownToHtml } from "../../src/markup.ts";
+import { formatSignature, requote } from "../../src/signature.ts";
+import { slugger } from "../../src/slug.ts";
+import { tokens } from "../../src/tokens.ts";
+import { stripImportTypes } from "../../src/typescript.ts";
+import { anyText, soup } from "../properties/support.ts";
+
+/** Longest input, in characters. Linear work on it takes well under a millisecond per kilobyte. */
+const MAX_LENGTH = 20_000;
+/** Time any processor may take on one input: far above linear, far below quadratic. */
+const BUDGET_MS = 250;
+
+/**
+ * Text that stresses regular expressions and nested structures: one short
+ * motif repeated thousands of times (`*a*a*a`, `[[[[`, `<a <a <a`) with a
+ * little noise, or any text at all, lone surrogates and control characters
+ * included.
+ */
+const adversarial = (tc: hegel.TestCase): string => {
+  if (tc.draw(gs.booleans())) return anyText(tc, MAX_LENGTH);
+  const motif = tc.draw(gs.booleans()) ? soup(tc, 4) : tc.draw(gs.text({ minSize: 1, maxSize: 4 }));
+  tc.assume(motif.length > 0);
+  const times = tc.draw(gs.integers({ minValue: 1, maxValue: Math.floor(MAX_LENGTH / motif.length) }));
+  return motif.repeat(times) + anyText(tc, 40);
+};
+
+/** Runs `f` on adversarial input within the budget, steering Hegel toward slower inputs. */
+const fuzz = (name: string, f: (input: string) => unknown) =>
+  test(`${name}: any input, in time`, () =>
+    hegel.test((tc) => {
+      const input = adversarial(tc);
+      const start = performance.now();
+      f(input);
+      const elapsed = performance.now() - start;
+      // Time per character, so the search favors inputs that scale badly.
+      tc.target((elapsed * 1000) / Math.max(1, input.length), "microseconds per character");
+      tc.target(elapsed, "milliseconds");
+      expect(elapsed, `${input.length} characters took ${elapsed.toFixed(1)} ms`).toBeLessThan(BUDGET_MS);
+    }));
+
+fuzz("tokenize", (input) => tokens(input));
+fuzz("formatSignature", (input) => formatSignature({ printWidth: 80, singleQuote: true })(input));
+fuzz("highlight", (input) => highlight(input));
+fuzz("markdownToHtml", (input) => markdownToHtml(input, { code: escapeHtml }));
+fuzz("parseComment", (input) => parseComment(`/**${input.replace(/\*\//g, "* /")}*/`));
+fuzz("parseComment, unwrapped", (input) => parseComment(input));
+fuzz("unwrap", (input) => unwrap(input));
+fuzz("requote", (input) => requote(input, true));
+fuzz("slug", (input) => slugger().slug(input));
+fuzz("rewriteImports", (input) => rewriteImports("fuzz", "../src")(input));
+fuzz("addAssertImport", (input) => addAssertImport(input));
+fuzz("stripImportTypes", (input) => stripImportTypes(input));
