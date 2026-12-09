@@ -4,7 +4,7 @@
   "description": "Documentation generator for TypeScript libraries: a maintained, docs-ts compatible successor",
   "type": "module",
   "bin": {
-    "fp-ts-docs": "./dist/bin.js"
+    "fp-ts-docs": "dist/bin.js"
   },
   "exports": {
     ".": {
