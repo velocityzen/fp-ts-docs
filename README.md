@@ -1,5 +1,8 @@
 # fp-ts-docs
 
+[![NPM Version](https://img.shields.io/npm/v/fp-ts-docs.svg?style=flat-square)](https://www.npmjs.com/package/fp-ts-docs)
+[![NPM Downloads](https://img.shields.io/npm/dt/fp-ts-docs.svg?style=flat-square)](https://www.npmjs.com/package/fp-ts-docs)
+
 Documentation generator for TypeScript libraries, and a maintained successor to [docs-ts](https://github.com/gcanti/docs-ts).
 
 It reads the JSDoc of your exports and writes up to three outputs:
@@ -32,14 +35,8 @@ docs-ts 0.8.0 is no longer maintained and needs TypeScript 5 and Prettier 2. fp-
 
 ## Install
 
-fp-ts-docs is not on npm yet. Build it once, then install it from its folder:
-
 ```bash
-cd fp-ts-docs && npm install && npm run build
-```
-
-```bash
-cd your-library && npm install --save-dev ../fp-ts-docs
+npm install --save-dev fp-ts-docs
 ```
 
 Then add a script to your library's `package.json`:
@@ -91,27 +88,27 @@ Nothing is written unless every check and example passes. With `--verbose`, each
 
 Settings come from `fp-ts-docs.json`, or else `docs-ts.json`, in the project directory. Every key is optional. Unknown keys are reported as warnings, and invalid values stop the run with an explanation.
 
-| Key | Default | |
-| --- | --- | --- |
-| `projectName` | `name` in `package.json` | Shown in the site's header. Examples import the package by this name. |
-| `projectHomepage` | `homepage` in `package.json`, else its repository URL | Linked from the header. |
-| `srcDir` | `"src"` | Where the sources are. |
-| `outDir` | `"docs"` | Where the documentation goes. |
-| `exclude` | `[]` | Globs of source files to skip, such as `"src/internal/**"`. |
-| `enforceVersion` | `true` | Require `@since` on every documented export. |
-| `enforceDescriptions` | `false` | Require a description on every export and module. |
-| `enforceExamples` | `false` | Require an `@example` on every export. |
-| `enableSearch` | `true` | Search in the HTML site and in the Jekyll theme. |
-| `theme` | `"pmarsceill/just-the-docs"` | Jekyll `remote_theme` for the Markdown output. |
-| `parseCompilerOptions` | `{}` | Compiler options over your tsconfig's, for reading the sources. |
-| `examplesCompilerOptions` | `{}` | Compiler options over your tsconfig's, for the examples. |
-| `outputs` | `["html"]` | New. Any of `"html"`, `"markdown"` and `"json"`. |
-| `runExamples` | `true` | New. Set to `false` to skip type-checking and running the examples. |
-| `exampleTimeout` | `30000` | New. Milliseconds an example may run. |
-| `tsconfig` | `"tsconfig.json"` | New. The tsconfig to start from. |
-| `sourceUrl` | the GitHub or GitLab repository in `package.json`, at `blob/HEAD/` | New. Base URL of the "source" links. Set to `false` to leave them out. |
-| `printWidth` | `120` | New. Width at which signatures break; at least 40. |
-| `singleQuote` | `true` | New. Quote style for string literals in signatures. |
+| Key                       | Default                                                            |                                                                        |
+| ------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| `projectName`             | `name` in `package.json`                                           | Shown in the site's header. Examples import the package by this name.  |
+| `projectHomepage`         | `homepage` in `package.json`, else its repository URL              | Linked from the header.                                                |
+| `srcDir`                  | `"src"`                                                            | Where the sources are.                                                 |
+| `outDir`                  | `"docs"`                                                           | Where the documentation goes.                                          |
+| `exclude`                 | `[]`                                                               | Globs of source files to skip, such as `"src/internal/**"`.            |
+| `enforceVersion`          | `true`                                                             | Require `@since` on every documented export.                           |
+| `enforceDescriptions`     | `false`                                                            | Require a description on every export and module.                      |
+| `enforceExamples`         | `false`                                                            | Require an `@example` on every export.                                 |
+| `enableSearch`            | `true`                                                             | Search in the HTML site and in the Jekyll theme.                       |
+| `theme`                   | `"pmarsceill/just-the-docs"`                                       | Jekyll `remote_theme` for the Markdown output.                         |
+| `parseCompilerOptions`    | `{}`                                                               | Compiler options over your tsconfig's, for reading the sources.        |
+| `examplesCompilerOptions` | `{}`                                                               | Compiler options over your tsconfig's, for the examples.               |
+| `outputs`                 | `["html"]`                                                         | New. Any of `"html"`, `"markdown"` and `"json"`.                       |
+| `runExamples`             | `true`                                                             | New. Set to `false` to skip type-checking and running the examples.    |
+| `exampleTimeout`          | `30000`                                                            | New. Milliseconds an example may run.                                  |
+| `tsconfig`                | `"tsconfig.json"`                                                  | New. The tsconfig to start from.                                       |
+| `sourceUrl`               | the GitHub or GitLab repository in `package.json`, at `blob/HEAD/` | New. Base URL of the "source" links. Set to `false` to leave them out. |
+| `printWidth`              | `120`                                                              | New. Width at which signatures break; at least 40.                     |
+| `singleQuote`             | `true`                                                             | New. Quote style for string literals in signatures.                    |
 
 For example:
 
@@ -127,7 +124,7 @@ For example:
 
 The first JSDoc comment in a file documents the module. Each exported function, constant, type alias, interface and class is documented by the comment above it:
 
-````ts
+```ts
 /**
  * Transforms the value inside a `Some`.
  *
@@ -140,15 +137,15 @@ The first JSDoc comment in a file documents the module. Each exported function, 
  * @since 1.0.0
  */
 export const map = <A, B>(f: (a: A) => B) => (fa: Option<A>): Option<B> => ...
-````
+```
 
-| Tag | Meaning |
-| --- | --- |
-| `@since` | The version that added it. |
-| `@category` | Groups declarations on the page. Without one, they go under `utils`. |
-| `@example` | Code shown on the page, type-checked and run. Repeat it for several examples. |
-| `@deprecated` | Strikes the name through and adds a badge. |
-| `@internal`, `@ignore` | Leaves the declaration out. |
+| Tag                    | Meaning                                                                       |
+| ---------------------- | ----------------------------------------------------------------------------- |
+| `@since`               | The version that added it.                                                    |
+| `@category`            | Groups declarations on the page. Without one, they go under `utils`.          |
+| `@example`             | Code shown on the page, type-checked and run. Repeat it for several examples. |
+| `@deprecated`          | Strikes the name through and adds a badge.                                    |
+| `@internal`, `@ignore` | Leaves the declaration out.                                                   |
 
 Class pages also list static methods, methods and public instance properties, each with its own comment.
 
@@ -251,14 +248,19 @@ const documentJson = flow(
   Docs.generate({ overrides: { outputs: ["json"], runExamples: false } }),
   TE.match(
     (error) => `Failed: ${error}`,
-    ({ modules, written }) => `Documented ${modules.length} modules in ${written.length} files`,
+    ({ modules, written }) =>
+      `Documented ${modules.length} modules in ${written.length} files`,
   ),
 );
 
 console.log(await documentJson(capabilities)());
 
 // Some of the stages: read the configuration, then find, parse and check the modules.
-const checkModules = pipe(Docs.discover, RTE.chain(Docs.parse), RTE.chain(Docs.check));
+const checkModules = pipe(
+  Docs.discover,
+  RTE.chain(Docs.parse),
+  RTE.chain(Docs.check),
+);
 
 const modules = await pipe(
   Docs.readConfig(),
@@ -277,18 +279,22 @@ const modules = await pipe(
 npm install
 ```
 
-| Script | |
-| --- | --- |
-| `npm run compile` | Type-check everything, tests included. |
-| `npm run build` | Compile `src` to `dist`. |
-| `npm test` | Unit tests and properties. |
-| `npm run test:unit` | Vitest unit tests. |
-| `npm run test:props` | [Hegel](https://github.com/hegeldev/hegel) properties, 100 cases each. |
-| `npm run test:nightly` | The properties with 2000 cases each. |
-| `npm run test:fuzz` | Fuzz every parser and renderer: generated and broken modules, hostile text with a time budget, any JSON as configuration. 300 cases each; `FUZZ_CASES=20000` for a long run. |
-| `npm run bench` | Benchmark each stage and the text processors on synthetic libraries, a small one and one the size of fp-ts. |
-| `npm run profile` | Profile whole runs on a synthetic library and print where the time goes, by area and by function. Options: `--modules`, `--declarations`, `--examples` (the share of declarations with one), `--runs`, `--top`. |
-| `npm run docs` | Document fp-ts-docs itself, into `docs`. |
+| Script                  |                                                                                                                                                                                                                                                                                         |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run compile`       | Type-check everything, tests included.                                                                                                                                                                                                                                                  |
+| `npm run lint`          | ESLint, with typescript-eslint's strict and stylistic type-checked rules.                                                                                                                                                                                                               |
+| `npm run format`        | Check the formatting with Prettier.                                                                                                                                                                                                                                                     |
+| `npm run build`         | Compile `src` to `dist`.                                                                                                                                                                                                                                                                |
+| `npm run check:package` | Check the built package with publint and Are the Types Wrong, then load it through its exports map and run the command line.                                                                                                                                                            |
+| `npm test`              | Unit tests and properties.                                                                                                                                                                                                                                                              |
+| `npm run test:unit`     | Vitest unit tests.                                                                                                                                                                                                                                                                      |
+| `npm run test:props`    | [Hegel](https://github.com/hegeldev/hegel) properties, 100 cases each.                                                                                                                                                                                                                  |
+| `npm run test:nightly`  | The properties with 2000 cases each.                                                                                                                                                                                                                                                    |
+| `npm run test:fuzz`     | Fuzz every parser and renderer: generated and broken modules, hostile text with a time budget, any JSON as configuration. 300 cases each; `FUZZ_CASES=20000` for a long run.                                                                                                            |
+| `npm run bench`         | Benchmark each stage and the text processors on synthetic libraries, a small one and one the size of fp-ts.                                                                                                                                                                             |
+| `npm run profile`       | Profile whole runs on a synthetic library and print where the time goes, by area and by function. Options: `--modules`, `--declarations`, `--examples` (the share of declarations with one), `--runs`, `--top`.                                                                         |
+| `npm run docs`          | Document fp-ts-docs itself, into `docs`.                                                                                                                                                                                                                                                |
+| `npm run release`       | Test, lint and build, then release with [release-it](https://github.com/release-it/release-it): bump the version, publish to npm, tag, push, and create a GitHub release with `RELEASE.md` as its notes. It stops before publishing when `RELEASE.md` does not mention the new version. |
 
 The code is written with [fp-ts](https://github.com/gcanti/fp-ts), [io-ts](https://github.com/gcanti/io-ts) and [fp-ts-iterators](https://github.com/velocityzen/fp-ts-iterators). Each stage is a `ReaderTaskEither` over the environment, and all compiler access goes through `src/typescript.ts`. Tests run against the libraries in `tests/fixtures`. Markdown pages are compared with the snapshots in `tests/__snapshots__`. The properties and fuzzers draw from wide inputs on purpose (any Unicode, lone surrogates, control characters, CRLF, every corner of TypeScript's type syntax), and Hegel keeps the failing cases it finds in `.hegel/`. Benchmarks and the profiler build their libraries with `bench/library.ts`.
 

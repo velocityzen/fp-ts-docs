@@ -33,7 +33,13 @@ const isLineTerminator = (ch: string): boolean =>
 /** ECMAScript's white space, other than line terminators, as doctrine reads it. */
 const isWhiteSpace = (ch: string): boolean => {
   const code = ch.charCodeAt(0);
-  return code === 0x20 || code === 0x09 || code === 0x0b || code === 0x0c || (code >= 0xa0 && isWideWhiteSpace(code));
+  return (
+    code === 0x20 ||
+    code === 0x09 ||
+    code === 0x0b ||
+    code === 0x0c ||
+    (code >= 0xa0 && isWideWhiteSpace(code))
+  );
 };
 
 const isWideWhiteSpace = (code: number): boolean =>
@@ -47,19 +53,26 @@ const isWideWhiteSpace = (code: number): boolean =>
 
 const trim = (s: string): string => s.replace(/^\s+/, "").replace(/\s+$/, "");
 
-const nonEmpty = (s: string): O.Option<string> => (s.length > 0 ? O.some(s) : O.none);
+const nonEmpty = (s: string): O.Option<string> =>
+  s.length > 0 ? O.some(s) : O.none;
 
 type UnwrapMode = "beforeStar" | "star" | "afterStar";
 
 /** One character of doctrine's unwrap state machine: the next mode and what to keep. */
-const unwrapStep = (mode: UnwrapMode, ch: string): readonly [UnwrapMode, string] => {
+const unwrapStep = (
+  mode: UnwrapMode,
+  ch: string,
+): readonly [UnwrapMode, string] => {
   switch (mode) {
     case "beforeStar":
       if (isLineTerminator(ch)) return ["beforeStar", ch];
       if (ch === "*") return ["star", ""];
       return isWhiteSpace(ch) ? ["beforeStar", ""] : ["afterStar", ch];
     case "star":
-      return [isLineTerminator(ch) ? "beforeStar" : "afterStar", isWhiteSpace(ch) ? "" : ch];
+      return [
+        isLineTerminator(ch) ? "beforeStar" : "afterStar",
+        isWhiteSpace(ch) ? "" : ch,
+      ];
     case "afterStar":
       return [isLineTerminator(ch) ? "beforeStar" : "afterStar", ch];
   }
@@ -91,7 +104,10 @@ const seekContent = (source: string, from: number): number => {
   let last = from;
   while (last < source.length) {
     const ch = source.charAt(last);
-    if (isLineTerminator(ch) && !(ch === "\r" && source.charAt(last + 1) === "\n")) {
+    if (
+      isLineTerminator(ch) &&
+      !(ch === "\r" && source.charAt(last + 1) === "\n")
+    ) {
       waiting = true;
     } else if (waiting) {
       if (ch === "@") break;
@@ -121,23 +137,33 @@ const tagDescription = (title: string, content: string): O.Option<string> => {
   if (title === "example") {
     const start = text.indexOf("<caption>");
     const end = text.indexOf("</caption>");
-    return nonEmpty(start >= 0 && end >= 0 ? trim(text.substring(end + "</caption>".length)) : text);
+    return nonEmpty(
+      start >= 0 && end >= 0
+        ? trim(text.substring(end + "</caption>".length))
+        : text,
+    );
   }
   return nonEmpty(/^-\s+/.test(text) ? text.substring(2) : text);
 };
 
 const isTagCharacter = (code: number): boolean =>
-  (code >= 0x30 && code <= 0x39) || (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a);
+  (code >= 0x30 && code <= 0x39) ||
+  (code >= 0x41 && code <= 0x5a) ||
+  (code >= 0x61 && code <= 0x7a);
 
 function* scanTags(source: string, from: number): Generator<Tag> {
   let index = source.indexOf("@", from);
   while (index >= 0 && index < source.length) {
     let end = index + 1;
-    while (end < source.length && isTagCharacter(source.charCodeAt(end))) end += 1;
+    while (end < source.length && isTagCharacter(source.charCodeAt(end)))
+      end += 1;
     const title = source.substring(index + 1, end);
     const last = seekContent(source, end);
     if (title.length > 0) {
-      yield { title, description: tagDescription(title, source.substring(end, last)) };
+      yield {
+        title,
+        description: tagDescription(title, source.substring(end, last)),
+      };
     }
     index = last < source.length ? last : -1;
   }
@@ -186,7 +212,9 @@ export const hasTag = (title: string): ((comment: Comment) => boolean) =>
  * @category utils
  * @since 0.1.0
  */
-export const getTag = (title: string): ((comment: Comment) => O.Option<O.Option<string>>) =>
+export const getTag = (
+  title: string,
+): ((comment: Comment) => O.Option<O.Option<string>>) =>
   flow(
     getTags(title),
     RA.head,
@@ -199,7 +227,9 @@ export const getTag = (title: string): ((comment: Comment) => O.Option<O.Option<
  * @category utils
  * @since 0.1.0
  */
-export const getTagValues = (title: string): ((comment: Comment) => ReadonlyArray<string>) =>
+export const getTagValues = (
+  title: string,
+): ((comment: Comment) => ReadonlyArray<string>) =>
   flow(
     getTags(title),
     RA.filterMap((tag) => tag.description),
@@ -226,11 +256,18 @@ export const printComment = (comment: Comment): string => {
         tag.description,
         O.match(
           () => `@${tag.title}`,
-          (d) => (tag.title === "example" || d.includes("\n") ? `@${tag.title}\n${d}` : `@${tag.title} ${d}`),
+          (d) =>
+            tag.title === "example" || d.includes("\n")
+              ? `@${tag.title}\n${d}`
+              : `@${tag.title} ${d}`,
         ),
       ),
     ),
   ];
   const lines = sections.join("\n\n").split("\n");
-  return ["/**", ...lines.map((line) => (line.length === 0 ? " *" : ` * ${line}`)), " */"].join("\n");
+  return [
+    "/**",
+    ...lines.map((line) => (line.length === 0 ? " *" : ` * ${line}`)),
+    " */",
+  ].join("\n");
 };

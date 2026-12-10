@@ -25,7 +25,10 @@ export interface MarkupOptions {
 
 interface Context {
   readonly options: MarkupOptions;
-  readonly references: ReadonlyMap<string, { readonly url: string; readonly title: string | undefined }>;
+  readonly references: ReadonlyMap<
+    string,
+    { readonly url: string; readonly title: string | undefined }
+  >;
   readonly slug: (heading: string) => string;
   /** How deeply the current text is nested in quotes, list items, links and emphasis. */
   readonly depth: number;
@@ -44,14 +47,16 @@ const deeper = (ctx: Context): Context => ({ ...ctx, depth: ctx.depth + 1 });
 // -------------------------------------------------------------------------------------
 
 const ESCAPABLE = /[!-/:-@[-`{-~]/;
-const HTML_TAG = /^(?:<\/?[A-Za-z][\w-]*(?:\s+[^<>]*?)?\s*\/?>|<!--[\s\S]*?-->)/;
+const HTML_TAG =
+  /^(?:<\/?[A-Za-z][\w-]*(?:\s+[^<>]*?)?\s*\/?>|<!--[\s\S]*?-->)/;
 const AUTOLINK = /^<((?:https?|mailto):[^\s<>]+)>/;
 const BARE_URL = /^https?:\/\/[^\s<]*[^\s<.,:;"')\]!?]/;
 const ENTITY = /^&(?:#\d+|#x[\da-fA-F]+|[A-Za-z][\w]*);/;
 
 const attribute = (value: string): string => escapeHtml(value);
 
-const safeUrl = (url: string): string => (/^\s*javascript:/i.test(url) ? "#" : url);
+const safeUrl = (url: string): string =>
+  /^\s*javascript:/i.test(url) ? "#" : url;
 
 /** The index of the `]` closing the `[` at `start`, skipping code spans and nested brackets. */
 const closingBracket = (text: string, start: number): number => {
@@ -76,9 +81,17 @@ interface LinkTarget {
 }
 
 /** A link's target after its `]` at `close`: `(url "title")`, `[ref]`, `[]` or nothing. */
-const linkTarget = (text: string, close: number, label: string, ctx: Context): LinkTarget | undefined => {
+const linkTarget = (
+  text: string,
+  close: number,
+  label: string,
+  ctx: Context,
+): LinkTarget | undefined => {
   const after = text.slice(close + 1);
-  const inline = /^\(\s*(<[^>]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"([^"]*)"|'([^']*)'))?\s*\)/.exec(after);
+  const inline =
+    /^\(\s*(<[^>]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"([^"]*)"|'([^']*)'))?\s*\)/.exec(
+      after,
+    );
   if (inline !== null) {
     const raw = inline[1] ?? "";
     return {
@@ -88,18 +101,39 @@ const linkTarget = (text: string, close: number, label: string, ctx: Context): L
     };
   }
   const reference = /^\[([^\]]*)\]/.exec(after);
-  const key = (reference === null || reference[1] === "" ? label : (reference[1] ?? "")).toLowerCase().trim();
+  const key = (
+    reference === null || reference[1] === "" ? label : (reference[1] ?? "")
+  )
+    .toLowerCase()
+    .trim();
   const found = ctx.references.get(key);
-  return found === undefined ? undefined : { ...found, end: close + 1 + (reference?.[0].length ?? 0) };
+  return found === undefined
+    ? undefined
+    : { ...found, end: close + 1 + (reference?.[0].length ?? 0) };
 };
 
-const emphasisTags: Readonly<Record<string, string>> = { "*": "em", _: "em", "**": "strong", __: "strong", "~~": "del" };
+const emphasisTags: Readonly<Record<string, string>> = {
+  "*": "em",
+  _: "em",
+  "**": "strong",
+  __: "strong",
+  "~~": "del",
+};
 
 /** The closing delimiter of an emphasis opened at `start`, if it closes. */
-const closingDelimiter = (text: string, start: number, delimiter: string): number => {
+const closingDelimiter = (
+  text: string,
+  start: number,
+  delimiter: string,
+): number => {
   const from = start + delimiter.length;
   if (from >= text.length || /\s/.test(text[from] ?? "")) return -1;
-  if (delimiter[0] === "_" && start > 0 && /\w/.test(text[start - 1] ?? "")) return -1;
+  if (
+    delimiter.startsWith("_") &&
+    start > 0 &&
+    /\w/.test(text[start - 1] ?? "")
+  )
+    return -1;
   for (let i = from + 1; i <= text.length - delimiter.length; i++) {
     const ch = text[i];
     if (ch === "\\") {
@@ -116,7 +150,9 @@ const closingDelimiter = (text: string, start: number, delimiter: string): numbe
       text.startsWith(delimiter, i) &&
       !/\s/.test(text[i - 1] ?? "") &&
       text[i + delimiter.length] !== delimiter[0] &&
-      !(delimiter[0] === "_" && /\w/.test(text[i + delimiter.length] ?? ""))
+      !(
+        delimiter.startsWith("_") && /\w/.test(text[i + delimiter.length] ?? "")
+      )
     ) {
       return i;
     }
@@ -129,11 +165,11 @@ const inline = (text: string, ctx: Context): string => {
   let out = "";
   let i = 0;
   while (i < text.length) {
-    const ch = text[i] as string;
+    const ch = text.charAt(i);
     const rest = text.slice(i);
 
     if (ch === "\\" && i + 1 < text.length) {
-      const next = text[i + 1] as string;
+      const next = text.charAt(i + 1);
       if (next === "\n") {
         out += "<br>\n";
         i += 2;
@@ -151,7 +187,8 @@ const inline = (text: string, ctx: Context): string => {
       const end = text.indexOf(run, i + run.length);
       if (end >= 0 && text[end + run.length] !== "`") {
         const code = text.slice(i + run.length, end).replace(/\n/g, " ");
-        const trimmed = /^ .* $/.test(code) && code.trim() !== "" ? code.slice(1, -1) : code;
+        const trimmed =
+          /^ .* $/.test(code) && code.trim() !== "" ? code.slice(1, -1) : code;
         out += `<code>${escapeHtml(trimmed)}</code>`;
         i = end + run.length;
       } else {
@@ -164,7 +201,7 @@ const inline = (text: string, ctx: Context): string => {
     if (ch === "<") {
       const auto = AUTOLINK.exec(rest);
       if (auto !== null) {
-        const url = auto[1] as string;
+        const url = auto[1] ?? "";
         out += `<a href="${attribute(href(url, ctx))}">${escapeHtml(url.replace(/^mailto:/, ""))}</a>`;
         i += auto[0].length;
         continue;
@@ -193,7 +230,10 @@ const inline = (text: string, ctx: Context): string => {
         const label = text.slice(open + 1, close);
         const target = linkTarget(text, close, label, ctx);
         if (target !== undefined) {
-          const title = target.title === undefined ? "" : ` title="${attribute(target.title)}"`;
+          const title =
+            target.title === undefined
+              ? ""
+              : ` title="${attribute(target.title)}"`;
           out +=
             ch === "!"
               ? `<img src="${attribute(href(target.url, ctx))}" alt="${attribute(plain(label))}"${title}>`
@@ -231,7 +271,9 @@ const inline = (text: string, ctx: Context): string => {
     }
 
     if (ch === "\n") {
-      out = out.endsWith("  ") ? `${out.trimEnd()}<br>\n` : `${out.trimEnd()}\n`;
+      out = out.endsWith("  ")
+        ? `${out.trimEnd()}<br>\n`
+        : `${out.trimEnd()}\n`;
       i++;
       continue;
     }
@@ -242,7 +284,8 @@ const inline = (text: string, ctx: Context): string => {
   return out;
 };
 
-const href = (url: string, ctx: Context): string => safeUrl((ctx.options.href ?? ((u) => u))(url));
+const href = (url: string, ctx: Context): string =>
+  safeUrl((ctx.options.href ?? ((u) => u))(url));
 
 /** Text without Markdown punctuation, for `alt` attributes and slugs. */
 const plain = (text: string): string =>
@@ -262,7 +305,8 @@ const QUOTE = /^ {0,3}> ?/;
 const LIST_ITEM = /^( {0,3})([-*+]|\d{1,9}[.)])([ \t]+|$)/;
 const HTML_BLOCK = /^ {0,3}(?:<\/?[A-Za-z][\w-]*(?:[\s/>]|$)|<!--)/;
 const TABLE_DELIMITER = /^ {0,3}\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
-const REFERENCE = /^ {0,3}\[([^\]]+)\]:\s*<?([^\s>]+)>?(?:\s+["'(](.*)["')])?\s*$/;
+const REFERENCE =
+  /^ {0,3}\[([^\]]+)\]:\s*<?([^\s>]+)>?(?:\s+["'(](.*)["')])?\s*$/;
 
 const isBlank = (line: string): boolean => line.trim() === "";
 
@@ -273,15 +317,21 @@ const startsBlock = (line: string, next: string | undefined): boolean =>
   QUOTE.test(line) ||
   LIST_ITEM.test(line) ||
   HTML_BLOCK.test(line) ||
-  (line.includes("|") && next !== undefined && TABLE_DELIMITER.test(next) && next.includes("-"));
+  (line.includes("|") &&
+    next !== undefined &&
+    TABLE_DELIMITER.test(next) &&
+    next.includes("-"));
 
 const cells = (row: string): ReadonlyArray<string> => {
-  const trimmed = row.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
+  const trimmed = row
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/(?<!\\)\|$/, "");
   const result: Array<string> = [];
   let current = "";
   let inCode = false;
   for (let i = 0; i < trimmed.length; i++) {
-    const ch = trimmed[i] as string;
+    const ch = trimmed.charAt(i);
     if (ch === "\\" && trimmed[i + 1] === "|") {
       current += "|";
       i++;
@@ -300,17 +350,29 @@ const cells = (row: string): ReadonlyArray<string> => {
 const alignment = (cell: string): string => {
   const left = cell.startsWith(":");
   const right = cell.endsWith(":");
-  return left && right ? ' style="text-align:center"' : right ? ' style="text-align:right"' : left ? ' style="text-align:left"' : "";
+  return left && right
+    ? ' style="text-align:center"'
+    : right
+      ? ' style="text-align:right"'
+      : left
+        ? ' style="text-align:left"'
+        : "";
 };
 
-const indentOf = (line: string): number => line.length - line.trimStart().length;
+const indentOf = (line: string): number =>
+  line.length - line.trimStart().length;
 
-const blocks = (lines: ReadonlyArray<string>, ctx: Context, tight = false): string => {
-  if (ctx.depth > MAX_DEPTH) return `<p>${escapeHtml(lines.join("\n").trim())}</p>`;
+const blocks = (
+  lines: ReadonlyArray<string>,
+  ctx: Context,
+  tight = false,
+): string => {
+  if (ctx.depth > MAX_DEPTH)
+    return `<p>${escapeHtml(lines.join("\n").trim())}</p>`;
   const out: Array<string> = [];
   let i = 0;
   while (i < lines.length) {
-    const line = lines[i] as string;
+    const line = lines[i] ?? "";
     if (isBlank(line)) {
       i++;
       continue;
@@ -319,11 +381,16 @@ const blocks = (lines: ReadonlyArray<string>, ctx: Context, tight = false): stri
     const fence = FENCE.exec(line);
     if (fence !== null) {
       const indent = (fence[1] ?? "").length;
-      const marker = fence[2] as string;
+      const marker = fence[2] ?? "";
       const body: Array<string> = [];
       i++;
-      while (i < lines.length && !new RegExp(`^ {0,3}${marker[0]}{${marker.length},}\\s*$`).test(lines[i] as string)) {
-        const content = lines[i] as string;
+      while (
+        i < lines.length &&
+        !new RegExp(`^ {0,3}${marker[0]}{${marker.length},}\\s*$`).test(
+          lines[i] ?? "",
+        )
+      ) {
+        const content = lines[i] ?? "";
         body.push(content.slice(Math.min(indent, indentOf(content))));
         i++;
       }
@@ -337,9 +404,14 @@ const blocks = (lines: ReadonlyArray<string>, ctx: Context, tight = false): stri
 
     const heading = HEADING.exec(line);
     if (heading !== null) {
-      const level = Math.min(6, (heading[1] as string).length + (ctx.options.headingOffset ?? 1) - 1);
+      const level = Math.min(
+        6,
+        (heading[1] ?? "").length + (ctx.options.headingOffset ?? 1) - 1,
+      );
       const text = heading[2] ?? "";
-      out.push(`<h${level} id="${attribute(ctx.slug(plain(text)))}">${inline(text, ctx)}</h${level}>`);
+      out.push(
+        `<h${level} id="${attribute(ctx.slug(plain(text)))}">${inline(text, ctx)}</h${level}>`,
+      );
       i++;
       continue;
     }
@@ -352,8 +424,8 @@ const blocks = (lines: ReadonlyArray<string>, ctx: Context, tight = false): stri
 
     if (QUOTE.test(line)) {
       const body: Array<string> = [];
-      while (i < lines.length && !isBlank(lines[i] as string)) {
-        body.push((lines[i] as string).replace(QUOTE, ""));
+      while (i < lines.length && !isBlank(lines[i] ?? "")) {
+        body.push((lines[i] ?? "").replace(QUOTE, ""));
         i++;
       }
       out.push(`<blockquote>\n${blocks(body, deeper(ctx))}\n</blockquote>`);
@@ -362,27 +434,36 @@ const blocks = (lines: ReadonlyArray<string>, ctx: Context, tight = false): stri
 
     const item = LIST_ITEM.exec(line);
     if (item !== null) {
-      const ordered = /\d/.test(item[2] as string);
-      const start = ordered ? Number.parseInt(item[2] as string, 10) : 1;
+      const ordered = /\d/.test(item[2] ?? "");
+      const start = ordered ? Number.parseInt(item[2] ?? "", 10) : 1;
       const items: Array<Array<string>> = [];
       let loose = false;
       let sawBlank = false;
       while (i < lines.length) {
-        const current = lines[i] as string;
+        const current = lines[i] ?? "";
         const match = LIST_ITEM.exec(current);
-        if (match !== null && /\d/.test(match[2] as string) === ordered && indentOf(current) <= indentOf(line)) {
+        if (
+          match !== null &&
+          /\d/.test(match[2] ?? "") === ordered &&
+          indentOf(current) <= indentOf(line)
+        ) {
           if (sawBlank && items.length > 0) loose = true;
           sawBlank = false;
-          const contentIndent = (match[0] as string).length;
-          items.push([current.slice(contentIndent)]);
+          const contentIndent = match[0].length;
+          const entry = [current.slice(contentIndent)];
+          items.push(entry);
           i++;
           // continuation: indented lines, or lazy paragraph lines
           while (i < lines.length) {
-            const next = lines[i] as string;
+            const next = lines[i] ?? "";
             if (isBlank(next)) {
               const following = lines[i + 1];
-              if (following !== undefined && !isBlank(following) && indentOf(following) >= contentIndent) {
-                (items[items.length - 1] as Array<string>).push("");
+              if (
+                following !== undefined &&
+                !isBlank(following) &&
+                indentOf(following) >= contentIndent
+              ) {
+                entry.push("");
                 sawBlank = true;
                 i++;
                 continue;
@@ -392,12 +473,12 @@ const blocks = (lines: ReadonlyArray<string>, ctx: Context, tight = false): stri
               break;
             }
             if (indentOf(next) >= contentIndent) {
-              (items[items.length - 1] as Array<string>).push(next.slice(contentIndent));
+              entry.push(next.slice(contentIndent));
               i++;
               continue;
             }
             if (!sawBlank && !startsBlock(next, lines[i + 1])) {
-              (items[items.length - 1] as Array<string>).push(next.trimStart());
+              entry.push(next.trimStart());
               i++;
               continue;
             }
@@ -414,15 +495,17 @@ const blocks = (lines: ReadonlyArray<string>, ctx: Context, tight = false): stri
       }
       const tag = ordered ? "ol" : "ul";
       const startAttribute = ordered && start !== 1 ? ` start="${start}"` : "";
-      const rendered = items.map((body) => `<li>${blocks(body, deeper(ctx), !loose)}</li>`).join("\n");
+      const rendered = items
+        .map((body) => `<li>${blocks(body, deeper(ctx), !loose)}</li>`)
+        .join("\n");
       out.push(`<${tag}${startAttribute}>\n${rendered}\n</${tag}>`);
       continue;
     }
 
     if (HTML_BLOCK.test(line)) {
       const body: Array<string> = [];
-      while (i < lines.length && !isBlank(lines[i] as string)) {
-        body.push(lines[i] as string);
+      while (i < lines.length && !isBlank(lines[i] ?? "")) {
+        body.push(lines[i] ?? "");
         i++;
       }
       out.push(body.join("\n"));
@@ -430,13 +513,22 @@ const blocks = (lines: ReadonlyArray<string>, ctx: Context, tight = false): stri
     }
 
     const delimiter = lines[i + 1];
-    if (line.includes("|") && delimiter !== undefined && TABLE_DELIMITER.test(delimiter) && delimiter.includes("-")) {
+    if (
+      line.includes("|") &&
+      delimiter !== undefined &&
+      TABLE_DELIMITER.test(delimiter) &&
+      delimiter.includes("-")
+    ) {
       const header = cells(line);
       const aligns = cells(delimiter).map(alignment);
       i += 2;
       const rows: Array<ReadonlyArray<string>> = [];
-      while (i < lines.length && !isBlank(lines[i] as string) && (lines[i] as string).includes("|")) {
-        rows.push(cells(lines[i] as string));
+      while (
+        i < lines.length &&
+        !isBlank(lines[i] ?? "") &&
+        (lines[i] ?? "").includes("|")
+      ) {
+        rows.push(cells(lines[i] ?? ""));
         i++;
       }
       const row = (values: ReadonlyArray<string>, cell: "th" | "td") =>
@@ -450,10 +542,19 @@ const blocks = (lines: ReadonlyArray<string>, ctx: Context, tight = false): stri
     }
 
     const paragraph: Array<string> = [];
-    while (i < lines.length && !isBlank(lines[i] as string)) {
-      const current = lines[i] as string;
-      if (paragraph.length > 0 && startsBlock(current, lines[i + 1]) && !LIST_ITEM.test(current)) break;
-      if (paragraph.length > 0 && LIST_ITEM.test(current) && !/^\s*1[.)]|^\s*[-*+]/.test(current)) {
+    while (i < lines.length && !isBlank(lines[i] ?? "")) {
+      const current = lines[i] ?? "";
+      if (
+        paragraph.length > 0 &&
+        startsBlock(current, lines[i + 1]) &&
+        !LIST_ITEM.test(current)
+      )
+        break;
+      if (
+        paragraph.length > 0 &&
+        LIST_ITEM.test(current) &&
+        !/^\s*1[.)]|^\s*[-*+]/.test(current)
+      ) {
         paragraph.push(current);
         i++;
         continue;
@@ -474,16 +575,26 @@ const blocks = (lines: ReadonlyArray<string>, ctx: Context, tight = false): stri
  * @category printers
  * @since 0.1.0
  */
-export const markdownToHtml = (markdown: string, options: MarkupOptions): string => {
-  const references = new Map<string, { readonly url: string; readonly title: string | undefined }>();
+export const markdownToHtml = (
+  markdown: string,
+  options: MarkupOptions,
+): string => {
+  const references = new Map<
+    string,
+    { readonly url: string; readonly title: string | undefined }
+  >();
   const lines: Array<string> = [];
   let inFence = false;
-  for (const line of markdown.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").split("\n")) {
-    if (FENCE.test(line) || (inFence && /^ {0,3}(`{3,}|~{3,})\s*$/.test(line))) inFence = !inFence;
+  for (const line of markdown
+    .replace(/\r\n?/g, "\n")
+    .replace(/\t/g, "    ")
+    .split("\n")) {
+    if (FENCE.test(line) || (inFence && /^ {0,3}(`{3,}|~{3,})\s*$/.test(line)))
+      inFence = !inFence;
     const reference = inFence ? null : REFERENCE.exec(line);
     if (reference !== null) {
-      references.set((reference[1] as string).toLowerCase().trim(), {
-        url: reference[2] as string,
+      references.set((reference[1] ?? "").toLowerCase().trim(), {
+        url: reference[2] ?? "",
         title: reference[3],
       });
     } else lines.push(line);

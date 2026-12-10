@@ -24,31 +24,50 @@ const BUDGET_MS = 250;
  */
 const adversarial = (tc: hegel.TestCase): string => {
   if (tc.draw(gs.booleans())) return anyText(tc, MAX_LENGTH);
-  const motif = tc.draw(gs.booleans()) ? soup(tc, 4) : tc.draw(gs.text({ minSize: 1, maxSize: 4 }));
+  const motif = tc.draw(gs.booleans())
+    ? soup(tc, 4)
+    : tc.draw(gs.text({ minSize: 1, maxSize: 4 }));
   tc.assume(motif.length > 0);
-  const times = tc.draw(gs.integers({ minValue: 1, maxValue: Math.floor(MAX_LENGTH / motif.length) }));
+  const times = tc.draw(
+    gs.integers({
+      minValue: 1,
+      maxValue: Math.floor(MAX_LENGTH / motif.length),
+    }),
+  );
   return motif.repeat(times) + anyText(tc, 40);
 };
 
 /** Runs `f` on adversarial input within the budget, steering Hegel toward slower inputs. */
-const fuzz = (name: string, f: (input: string) => unknown) =>
-  test(`${name}: any input, in time`, () =>
+const fuzz = (name: string, f: (input: string) => unknown) => {
+  test(`${name}: any input, in time`, () => {
     hegel.test((tc) => {
       const input = adversarial(tc);
       const start = performance.now();
       f(input);
       const elapsed = performance.now() - start;
       // Time per character, so the search favors inputs that scale badly.
-      tc.target((elapsed * 1000) / Math.max(1, input.length), "microseconds per character");
+      tc.target(
+        (elapsed * 1000) / Math.max(1, input.length),
+        "microseconds per character",
+      );
       tc.target(elapsed, "milliseconds");
-      expect(elapsed, `${input.length} characters took ${elapsed.toFixed(1)} ms`).toBeLessThan(BUDGET_MS);
-    }));
+      expect(
+        elapsed,
+        `${input.length} characters took ${elapsed.toFixed(1)} ms`,
+      ).toBeLessThan(BUDGET_MS);
+    });
+  });
+};
 
 fuzz("tokenize", (input) => tokens(input));
-fuzz("formatSignature", (input) => formatSignature({ printWidth: 80, singleQuote: true })(input));
+fuzz("formatSignature", (input) =>
+  formatSignature({ printWidth: 80, singleQuote: true })(input),
+);
 fuzz("highlight", (input) => highlight(input));
 fuzz("markdownToHtml", (input) => markdownToHtml(input, { code: escapeHtml }));
-fuzz("parseComment", (input) => parseComment(`/**${input.replace(/\*\//g, "* /")}*/`));
+fuzz("parseComment", (input) =>
+  parseComment(`/**${input.replace(/\*\//g, "* /")}*/`),
+);
 fuzz("parseComment, unwrapped", (input) => parseComment(input));
 fuzz("unwrap", (input) => unwrap(input));
 fuzz("requote", (input) => requote(input, true));

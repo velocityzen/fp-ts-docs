@@ -1,8 +1,9 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as NodePath from "node:path";
+import * as E from "fp-ts/lib/Either.js";
 import * as O from "fp-ts/lib/Option.js";
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import * as Docs from "../src/docs.ts";
 import * as Examples from "../src/examples.ts";
 import { sourceFiles } from "../src/typescript.ts";
@@ -36,14 +37,17 @@ describe("rewriteImports", () => {
   });
 
   test("leaves other packages alone", () => {
-    const code = "import { a } from 'my-lib-extra'\nimport { b } from 'other/my-lib'";
+    const code =
+      "import { a } from 'my-lib-extra'\nimport { b } from 'other/my-lib'";
     expect(rewrite(code)).toBe(code);
   });
 });
 
 describe("addAssertImport", () => {
   test("imports assert, last, when it is used", () => {
-    expect(Examples.addAssertImport("assert.ok(1)")).toBe('assert.ok(1)\nimport assert from "node:assert";');
+    expect(Examples.addAssertImport("assert.ok(1)")).toBe(
+      'assert.ok(1)\nimport assert from "node:assert";',
+    );
     expect(Examples.addAssertImport("assert(true)")).toContain("node:assert");
   });
 
@@ -60,7 +64,9 @@ describe("addAssertImport", () => {
 });
 
 test("examples come from modules, declarations and class members", () => {
-  const labels = Examples.examples(parseFixture("sample", ["src/internal.ts"])).map(Examples.label);
+  const labels = Examples.examples(
+    parseFixture("sample", ["src/internal.ts"]),
+  ).map(Examples.label);
   expect(labels).toEqual([
     "src/math.ts#add example 1",
     "src/Maybe.ts example 1",
@@ -73,42 +79,70 @@ test("examples come from modules, declarations and class members", () => {
   ]);
 });
 
-/** A fixture's examples, compiled and written to a temporary directory, ready to run. */
+/**
+ * A fixture's examples, compiled and written to a temporary directory, ready to
+ * run. The directory goes when the test finishes.
+ */
 const compiledFixture = (name: string) => {
   const { env } = environment(name);
   // As the file system does: the real path, so source maps resolve on macOS too.
-  const directory = fs.realpathSync(fs.mkdtempSync(NodePath.join(os.tmpdir(), "fp-ts-docs-examples-test-")));
-  const options = right(Examples.examplesCompilerOptions(env.cwd, env.config, directory));
+  const directory = fs.realpathSync(
+    fs.mkdtempSync(NodePath.join(os.tmpdir(), "fp-ts-docs-examples-test-")),
+  );
+  const options = right(
+    Examples.examplesCompilerOptions(env.cwd, env.config, directory),
+  );
   const all = Examples.examples(parseFixture(name));
-  const compiled = right(Examples.compile(options, Examples.prepare(env.cwd, env.config)(all)));
+  const compiled = right(
+    Examples.compile(options, Examples.prepare(env.cwd, env.config)(all)),
+  );
   for (const file of compiled.files) {
     fs.mkdirSync(NodePath.dirname(file.path), { recursive: true });
     fs.writeFileSync(file.path, file.content);
   }
-  fs.writeFileSync(NodePath.join(directory, "package.json"), '{ "type": "module" }\n');
-  return { cwd: env.cwd, entries: compiled.entries, [Symbol.dispose]: () => fs.rmSync(directory, { recursive: true }) };
+  fs.writeFileSync(
+    NodePath.join(directory, "package.json"),
+    '{ "type": "module" }\n',
+  );
+  onTestFinished(() => {
+    fs.rmSync(directory, { recursive: true });
+  });
+  return { cwd: env.cwd, entries: compiled.entries };
 };
 
 describe("runInWorker", () => {
   test("reports failures, timeouts and late rejections as a process does", async () => {
-    using fixture = compiledFixture("failing-examples");
-    const { cwd, entries } = fixture;
-    const inProcesses = await Promise.all(entries.map((entry) => Examples.run(cwd, 2000)(entry)()));
-    const inWorkers = await Promise.all(entries.map((entry) => Examples.runInWorker(cwd, 2000)(entry)()));
+    const { cwd, entries } = compiledFixture("failing-examples");
+    const inProcesses = await Promise.all(
+      entries.map((entry) => Examples.run(cwd, 2000)(entry)()),
+    );
+    const inWorkers = await Promise.all(
+      entries.map((entry) => Examples.runInWorker(cwd, 2000)(entry)()),
+    );
     expect(inWorkers.filter(O.isSome)).toHaveLength(3);
     expect(inWorkers).toEqual(inProcesses);
   });
 
   test("runs passing examples", async () => {
-    using fixture = compiledFixture("sample");
-    const results = await Promise.all(fixture.entries.map((entry) => Examples.runInWorker(fixture.cwd, 10_000)(entry)()));
+    const fixture = compiledFixture("sample");
+    const results = await Promise.all(
+      fixture.entries.map((entry) =>
+        Examples.runInWorker(fixture.cwd, 10_000)(entry)(),
+      ),
+    );
     expect(results).toEqual(fixture.entries.map(() => O.none));
   });
 
   test("reports exit codes, thrown values and late throws, and drains output", async () => {
-    using fixture = compiledFixture("odd-examples");
-    const results = await Promise.all(fixture.entries.map((entry) => Examples.runInWorker(fixture.cwd, 10_000)(entry)()));
-    expect(results.map(O.map((failure) => failure.split("\n").slice(1).join("\n")))).toEqual([
+    const fixture = compiledFixture("odd-examples");
+    const results = await Promise.all(
+      fixture.entries.map((entry) =>
+        Examples.runInWorker(fixture.cwd, 10_000)(entry)(),
+      ),
+    );
+    expect(
+      results.map(O.map((failure) => failure.split("\n").slice(1).join("\n"))),
+    ).toEqual([
       O.some("  exited with code 3"),
       O.some("  exited with code 2"),
       O.some("  Uncaught 42"),
@@ -121,13 +155,19 @@ describe("runInWorker", () => {
 describe("checkExamples", () => {
   test("type-checks and runs every example", async () => {
     const { env, logger } = environment("sample");
-    right(await Examples.checkExamples(parseFixture("sample", ["src/internal.ts"]))(env)());
+    right(
+      await Examples.checkExamples(parseFixture("sample", ["src/internal.ts"]))(
+        env,
+      )(),
+    );
     expect(logger.messages).toContainEqual(["info", "Running 8 examples"]);
   });
 
   test("reports type errors by example and line", async () => {
     const { env } = environment("ill-typed-examples");
-    const error = left(await Examples.checkExamples(parseFixture("ill-typed-examples"))(env)());
+    const error = left(
+      await Examples.checkExamples(parseFixture("ill-typed-examples"))(env)(),
+    );
     expect(error).toBe(
       "Examples do not type-check:\nsrc/index.ts#inc example 1, line 3: Type 'number' is not assignable to type 'string'.",
     );
@@ -135,7 +175,9 @@ describe("checkExamples", () => {
 
   test("reports failures, timeouts and late rejections, each by name", async () => {
     const { env } = environment("failing-examples", { exampleTimeout: 2000 });
-    const error = left(await Examples.checkExamples(parseFixture("failing-examples"))(env)());
+    const error = left(
+      await Examples.checkExamples(parseFixture("failing-examples"))(env)(),
+    );
     const failures = error.split("\n\n");
     expect(failures.map((f) => f.split("\n")[0])).toEqual([
       "src/index.ts#slow example 1 failed:",
@@ -152,12 +194,20 @@ describe("checkExamples", () => {
     const shared = sourceFiles();
     const { env: base } = environment("ill-typed-examples");
     const env = { ...base, sourceFiles: shared };
-    const modules = right(await Docs.parse(right(await Docs.discover(env)()))(env)());
+    const modules = right(
+      await Docs.parse(right(await Docs.discover(env)()))(env)(),
+    );
     const files = [...shared.byKey.values()];
     expect(files.length).toBeGreaterThan(0);
     expect(files.every((f) => f.isDeclarationFile)).toBe(true);
     const error = left(await Examples.checkExamples(modules)(env)());
-    expect(error).toBe(left(await Examples.checkExamples(parseFixture("ill-typed-examples"))(base)()));
+    expect(error).toBe(
+      left(
+        await Examples.checkExamples(parseFixture("ill-typed-examples"))(
+          base,
+        )(),
+      ),
+    );
     // The examples' program took the libraries the docs program had parsed, rather than parse its own.
     const all = [...shared.byKey.values()];
     expect(all.length).toBeGreaterThan(files.length);
@@ -166,10 +216,14 @@ describe("checkExamples", () => {
 
   test("does nothing when turned off", async () => {
     const { env } = environment("failing-examples", { runExamples: false });
-    expect(right(await Examples.checkExamples(parseFixture("failing-examples"))(env)())).toBeUndefined();
+    expect(
+      await Examples.checkExamples(parseFixture("failing-examples"))(env)(),
+    ).toEqual(E.right(undefined));
   });
 });
 
 test("labels name the module's own examples without an owner", () => {
-  expect(Examples.label({ file: "src/A.ts", owner: O.none, index: 1, code: "" })).toBe("src/A.ts example 2");
+  expect(
+    Examples.label({ file: "src/A.ts", owner: O.none, index: 1, code: "" }),
+  ).toBe("src/A.ts example 2");
 });

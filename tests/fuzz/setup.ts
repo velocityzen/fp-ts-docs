@@ -4,8 +4,12 @@ import * as hegel from "@hegeldev/hegel";
 // (say 20000 for a long run). Inputs are large on purpose, so Hegel's checks
 // for slow or large test cases do not apply.
 hegel.registerProfile("fuzz", {
-  testCases: Number(process.env["FUZZ_CASES"] ?? 300),
+  testCases: Number(process.env.FUZZ_CASES ?? 300),
   derandomize: false,
-  suppressHealthCheck: [hegel.HealthCheck.TooSlow, hegel.HealthCheck.TestCasesTooLarge, hegel.HealthCheck.LargeInitialTestCase],
+  suppressHealthCheck: [
+    hegel.HealthCheck.TooSlow,
+    hegel.HealthCheck.TestCasesTooLarge,
+    hegel.HealthCheck.LargeInitialTestCase,
+  ],
 });
 hegel.setDefaultProfile("fuzz");

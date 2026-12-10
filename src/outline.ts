@@ -54,7 +54,11 @@ export const kindSuffix = (p: M.Printable): O.Option<string> => {
  * @category utils
  * @since 0.1.0
  */
-export const headingText = (name: string, deprecated: boolean, suffix: O.Option<string> = O.none): string => {
+export const headingText = (
+  name: string,
+  deprecated: boolean,
+  suffix: O.Option<string> = O.none,
+): string => {
   const title = name.trim() === "hasOwnProperty" ? `${name} (function)` : name;
   const shown = deprecated ? `~~${title}~~` : title;
   return pipe(
@@ -70,7 +74,8 @@ export const headingText = (name: string, deprecated: boolean, suffix: O.Option<
  * @category utils
  * @since 0.1.0
  */
-export const printableHeading = (p: M.Printable): string => headingText(p.name, p.deprecated, kindSuffix(p));
+export const printableHeading = (p: M.Printable): string =>
+  headingText(p.name, p.deprecated, kindSuffix(p));
 
 // docs-ts sorted the printed sections, which start with the heading line.
 const ordPrintable: Ord.Ord<M.Printable> = pipe(
@@ -99,7 +104,10 @@ export const categories = (module: M.Module): ReadonlyArray<Category> =>
               O.getOrElse(() => DEFAULT_CATEGORY),
             ),
           ),
-          RR.collect(S.Ord)((name, items) => ({ name, items: pipe(items, RNEA.sort(ordPrintable)) })),
+          RR.collect(S.Ord)((name, items) => ({
+            name,
+            items: pipe(items, RNEA.sort(ordPrintable)),
+          })),
         ),
     ),
   );
@@ -112,8 +120,14 @@ export const categories = (module: M.Module): ReadonlyArray<Category> =>
  */
 export const classMembers = (
   c: M.Class,
-): ReadonlyArray<{ readonly kind: "static method" | "method" | "property"; readonly member: M.Method | M.Property }> => [
-  ...c.staticMethods.map((member) => ({ kind: "static method" as const, member })),
+): ReadonlyArray<{
+  readonly kind: "static method" | "method" | "property";
+  readonly member: M.Method | M.Property;
+}> => [
+  ...c.staticMethods.map((member) => ({
+    kind: "static method" as const,
+    member,
+  })),
   ...c.methods.map((member) => ({ kind: "method" as const, member })),
   ...c.properties.map((member) => ({ kind: "property" as const, member })),
 ];
@@ -122,8 +136,9 @@ export const classMembers = (
  * @category utils
  * @since 0.1.0
  */
-export const signaturesOf = (d: M.Printable | M.Method | M.Property): ReadonlyArray<string> =>
-  "signatures" in d ? d.signatures : [d.signature];
+export const signaturesOf = (
+  d: M.Printable | M.Method | M.Property,
+): ReadonlyArray<string> => ("signatures" in d ? d.signatures : [d.signature]);
 
 /**
  * The modules in navigation order with their 1-based `nav_order`.
@@ -131,7 +146,9 @@ export const signaturesOf = (d: M.Printable | M.Method | M.Property): ReadonlyAr
  * @category utils
  * @since 0.1.0
  */
-export const navigation = (modules: ReadonlyArray<M.Module>): ReadonlyArray<{ module: M.Module; order: number }> =>
+export const navigation = (
+  modules: ReadonlyArray<M.Module>,
+): ReadonlyArray<{ module: M.Module; order: number }> =>
   pipe(
     modules,
     RA.sort(M.ordModule),

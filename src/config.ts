@@ -51,7 +51,11 @@ export interface Config {
   readonly singleQuote: boolean;
 }
 
-const OutputDecoder: D.Decoder<unknown, Output> = D.literal("html", "markdown", "json");
+const OutputDecoder: D.Decoder<unknown, Output> = D.literal(
+  "html",
+  "markdown",
+  "json",
+);
 
 const knownKeys = [
   "projectName",
@@ -110,7 +114,10 @@ const ConfigDecoder = D.partial({
   sourceUrl: D.union(D.string, D.literal(false)),
   printWidth: pipe(
     D.number,
-    D.refine((n): n is number => Number.isInteger(n) && n >= 40, "an integer of at least 40"),
+    D.refine(
+      (n): n is number => Number.isInteger(n) && n >= 40,
+      "an integer of at least 40",
+    ),
   ),
   singleQuote: D.boolean,
 });
@@ -150,7 +157,10 @@ export const unknownKeys = (input: unknown): ReadonlyArray<string> =>
 
 const RepositoryDecoder = D.union(
   D.string,
-  pipe(D.struct({ url: D.string }), D.intersect(D.partial({ directory: D.string }))),
+  pipe(
+    D.struct({ url: D.string }),
+    D.intersect(D.partial({ directory: D.string })),
+  ),
 );
 
 /**
@@ -175,7 +185,9 @@ export type PackageJson = D.TypeOf<typeof PackageJsonDecoder>;
  * @category decoders
  * @since 0.1.0
  */
-export const decodePackageJson = (input: unknown): E.Either<string, PackageJson> =>
+export const decodePackageJson = (
+  input: unknown,
+): E.Either<string, PackageJson> =>
   pipe(
     PackageJsonDecoder.decode(input),
     E.mapLeft((e) => `Unable to decode package.json:\n${D.draw(e)}`),
@@ -188,19 +200,32 @@ export const decodePackageJson = (input: unknown): E.Either<string, PackageJson>
  * @category utils
  * @since 0.1.0
  */
-export const repositoryUrl = (repository: PackageJson["repository"]): O.Option<string> => {
+export const repositoryUrl = (
+  repository: PackageJson["repository"],
+): O.Option<string> => {
   if (repository === undefined) return O.none;
-  const raw = (typeof repository === "string" ? repository : repository.url).trim();
-  const shorthand = /^(?:(github|gitlab|bitbucket):)?([\w.-]+)\/([\w.-]+?)(?:\.git)?$/.exec(raw);
+  const raw = (
+    typeof repository === "string" ? repository : repository.url
+  ).trim();
+  const shorthand =
+    /^(?:(github|gitlab|bitbucket):)?([\w.-]+)\/([\w.-]+?)(?:\.git)?$/.exec(
+      raw,
+    );
   if (shorthand !== null) {
-    const host = { github: "github.com", gitlab: "gitlab.com", bitbucket: "bitbucket.org" }[
-      (shorthand[1] ?? "github") as "github" | "gitlab" | "bitbucket"
-    ];
+    const host = {
+      github: "github.com",
+      gitlab: "gitlab.com",
+      bitbucket: "bitbucket.org",
+    }[(shorthand[1] ?? "github") as "github" | "gitlab" | "bitbucket"];
     return O.some(`https://${host}/${shorthand[2]}/${shorthand[3]}`);
   }
-  const ssh = /^(?:git\+)?(?:ssh:\/\/)?git@([^:/]+)[:/](.+?)(?:\.git)?\/?$/.exec(raw);
+  const ssh =
+    /^(?:git\+)?(?:ssh:\/\/)?git@([^:/]+)[:/](.+?)(?:\.git)?\/?$/.exec(raw);
   if (ssh !== null) return O.some(`https://${ssh[1]}/${ssh[2]}`);
-  const web = /^(?:git\+)?(?:https?|git):\/\/(?:[^@/]+@)?([^/]+)\/(.+?)(?:\.git)?\/?$/.exec(raw);
+  const web =
+    /^(?:git\+)?(?:https?|git):\/\/(?:[^@/]+@)?([^/]+)\/(.+?)(?:\.git)?\/?$/.exec(
+      raw,
+    );
   if (web !== null) return O.some(`https://${web[1]}/${web[2]}`);
   return O.none;
 };
@@ -218,7 +243,8 @@ export const defaultSourceUrl = (pkg: PackageJson): O.Option<string> =>
     O.filter((url) => /^https:\/\/(github\.com|gitlab\.com)\//.test(url)),
     O.map((url) => {
       const directory =
-        typeof pkg.repository === "object" && pkg.repository.directory !== undefined
+        typeof pkg.repository === "object" &&
+        pkg.repository.directory !== undefined
           ? `${pkg.repository.directory.replace(/^\/+|\/+$/g, "")}/`
           : "";
       return `${url}${url.includes("gitlab.com") ? "/-" : ""}/blob/HEAD/${directory}`;
@@ -237,7 +263,8 @@ export const defaultSourceUrl = (pkg: PackageJson): O.Option<string> =>
  */
 export const getDefaultConfig = (pkg: PackageJson): Config => ({
   projectName: pkg.name,
-  projectHomepage: pkg.homepage ?? O.getOrElse(() => "")(repositoryUrl(pkg.repository)),
+  projectHomepage:
+    pkg.homepage ?? O.getOrElse(() => "")(repositoryUrl(pkg.repository)),
   srcDir: "src",
   outDir: "docs",
   theme: "pmarsceill/just-the-docs",
@@ -268,7 +295,10 @@ export const resolve = (defaults: Config, file: ConfigFile): Config => {
   return {
     ...defaults,
     ...rest,
-    outputs: pipe(file.outputs ?? defaults.outputs, RA.uniq({ equals: (a, b) => a === b })),
+    outputs: pipe(
+      file.outputs ?? defaults.outputs,
+      RA.uniq({ equals: (a, b) => a === b }),
+    ),
     sourceUrl:
       sourceUrl === undefined
         ? defaults.sourceUrl

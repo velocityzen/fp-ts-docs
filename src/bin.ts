@@ -33,7 +33,11 @@ Options:
 `;
 
 const version: IO.IO<string> = () =>
-  (createRequire(import.meta.url)("../package.json") as { readonly version: string }).version;
+  (
+    createRequire(import.meta.url)("../package.json") as {
+      readonly version: string;
+    }
+  ).version;
 
 const print =
   (stream: NodeJS.WritableStream) =>
@@ -42,7 +46,8 @@ const print =
     stream.write(text);
   };
 
-const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+const errorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 /** What the arguments ask for. */
 type Command =
@@ -57,8 +62,12 @@ type Command =
       readonly verbose: boolean;
     };
 
-const definedOnly = (record: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> =>
-  Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined));
+const definedOnly = (
+  record: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> =>
+  Object.fromEntries(
+    Object.entries(record).filter(([, value]) => value !== undefined),
+  );
 
 const parseCommand = (args: ReadonlyArray<string>): E.Either<string, Command> =>
   pipe(
@@ -82,24 +91,23 @@ const parseCommand = (args: ReadonlyArray<string>): E.Either<string, Command> =>
         }).values,
       errorMessage,
     ),
-    E.map(
-      (values): Command =>
-        values.help
-          ? { _tag: "Help" }
-          : values.version
-            ? { _tag: "Version" }
-            : {
-                _tag: "Generate",
-                cwd: values.cwd ?? ".",
-                config: values.config,
-                overrides: definedOnly({
-                  outputs: values.output,
-                  srcDir: values["src-dir"],
-                  outDir: values["out-dir"],
-                  runExamples: values.examples,
-                }),
-                verbose: values.verbose,
-              },
+    E.map((values): Command =>
+      values.help
+        ? { _tag: "Help" }
+        : values.version
+          ? { _tag: "Version" }
+          : {
+              _tag: "Generate",
+              cwd: values.cwd ?? ".",
+              config: values.config,
+              overrides: definedOnly({
+                outputs: values.output,
+                srcDir: values["src-dir"],
+                outDir: values["out-dir"],
+                runExamples: values.examples,
+              }),
+              verbose: values.verbose,
+            },
     ),
   );
 
@@ -108,17 +116,27 @@ const exitWith =
   (io: IO.IO<void>): T.Task<number> =>
     T.fromIO(pipe(io, IO.as(code)));
 
-const runGenerate = (command: Extract<Command, { readonly _tag: "Generate" }>): T.Task<number> => {
+const runGenerate = (
+  command: Extract<Command, { readonly _tag: "Generate" }>,
+): T.Task<number> => {
   const logger = consoleLogger(command.verbose);
   return pipe(
     TE.fromEither(Config.decode(command.overrides)),
     TE.chain((overrides) =>
-      generate({ config: command.config, overrides })({ cwd: command.cwd, fileSystem: nodeFileSystem, logger }),
+      generate({ config: command.config, overrides })({
+        cwd: command.cwd,
+        fileSystem: nodeFileSystem,
+        logger,
+      }),
     ),
     TE.matchE(
       (error) => exitWith(1)(logger.error(error)),
       (summary) =>
-        exitWith(0)(logger.info(`Documented ${summary.modules.length} modules in ${summary.config.outDir}`)),
+        exitWith(0)(
+          logger.info(
+            `Documented ${summary.modules.length} modules in ${summary.config.outDir}`,
+          ),
+        ),
     ),
   );
 };
@@ -128,7 +146,12 @@ const run = (command: Command): T.Task<number> => {
     case "Help":
       return exitWith(0)(print(process.stdout)(usage));
     case "Version":
-      return exitWith(0)(pipe(version, IO.chain((v) => print(process.stdout)(`${v}\n`))));
+      return exitWith(0)(
+        pipe(
+          version,
+          IO.chain((v) => print(process.stdout)(`${v}\n`)),
+        ),
+      );
     case "Generate":
       return runGenerate(command);
   }
@@ -138,7 +161,10 @@ const run = (command: Command): T.Task<number> => {
 const main = (args: ReadonlyArray<string>): T.Task<number> =>
   pipe(
     parseCommand(args),
-    E.match((error) => exitWith(2)(print(process.stderr)(`${error}\n\n${usage}`)), run),
+    E.match(
+      (error) => exitWith(2)(print(process.stderr)(`${error}\n\n${usage}`)),
+      run,
+    ),
   );
 
 process.exitCode = await main(process.argv.slice(2))();

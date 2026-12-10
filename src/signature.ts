@@ -28,7 +28,10 @@ export interface FormatOptions {
  * @category constants
  * @since 0.1.0
  */
-export const defaultFormatOptions: FormatOptions = { printWidth: 120, singleQuote: true };
+export const defaultFormatOptions: FormatOptions = {
+  printWidth: 120,
+  singleQuote: true,
+};
 
 // -------------------------------------------------------------------------------------
 // string literals
@@ -49,32 +52,47 @@ const isTerminated = (literal: string, quote: string): boolean => {
  */
 export const requote = (literal: string, singleQuote: boolean): string => {
   const quote = literal.charAt(0);
-  if ((quote !== "'" && quote !== '"') || !isTerminated(literal, quote)) return literal;
+  if ((quote !== "'" && quote !== '"') || !isTerminated(literal, quote))
+    return literal;
   const raw = literal.slice(1, -1);
   const preferred = singleQuote ? "'" : '"';
   const alternate = singleQuote ? '"' : "'";
   const countOf = (q: string) => raw.split(q).length - 1;
-  const enclosing = countOf(preferred) > countOf(alternate) ? alternate : preferred;
+  const enclosing =
+    countOf(preferred) > countOf(alternate) ? alternate : preferred;
   const other = enclosing === '"' ? "'" : '"';
   // Prettier's makeString: escape the enclosing quote, unescape the other one
   // and drop escapes that mean nothing.
-  const body = raw.replace(/\\(.)|(["'])/gs, (_match, escaped: string | undefined, bare: string | undefined) => {
-    if (escaped === other) return escaped;
-    if (bare === enclosing) return `\\${bare}`;
-    if (bare !== undefined) return bare;
-    return /^[^\n\r"'0-7\\bfnrt-vx\u2028\u2029]$/.test(escaped ?? "") ? (escaped ?? "") : `\\${escaped ?? ""}`;
-  });
+  const body = raw.replace(
+    /\\(.)|(["'])/gs,
+    (_match, escaped: string | undefined, bare: string | undefined) => {
+      if (escaped === other) return escaped;
+      if (bare === enclosing) return `\\${bare}`;
+      if (bare !== undefined) return bare;
+      return /^[^\n\r"'0-7\\bfnrt-vx\u2028\u2029]$/.test(escaped ?? "")
+        ? (escaped ?? "")
+        : `\\${escaped ?? ""}`;
+    },
+  );
   return enclosing + body + enclosing;
 };
 
-const requoteTokens = (tokens: ReadonlyArray<Token>, options: FormatOptions): ReadonlyArray<Token> =>
-  tokens.map((t) => (t.kind === "string" ? { ...t, text: requote(t.text, options.singleQuote) } : t));
+const requoteTokens = (
+  tokens: ReadonlyArray<Token>,
+  options: FormatOptions,
+): ReadonlyArray<Token> =>
+  tokens.map((t) =>
+    t.kind === "string"
+      ? { ...t, text: requote(t.text, options.singleQuote) }
+      : t,
+  );
 
 // -------------------------------------------------------------------------------------
 // signatures with comments: keep the layout
 // -------------------------------------------------------------------------------------
 
-const isPunctuation = (t: Token | undefined, text: string): boolean => t?.kind === "punctuation" && t.text === text;
+const isPunctuation = (t: Token | undefined, text: string): boolean =>
+  t?.kind === "punctuation" && t.text === text;
 
 /** Drops semicolons that end a line, the text or a `{ }` body, as Prettier does with `semi: false`. */
 const dropSemicolons = (tokens: ReadonlyArray<Token>): ReadonlyArray<Token> =>
@@ -85,7 +103,12 @@ const dropSemicolons = (tokens: ReadonlyArray<Token>): ReadonlyArray<Token> =>
       let j = i + 1;
       while (tokens[j]?.kind === "whitespace") j += 1;
       const next = tokens[j];
-      return !(next === undefined || next.kind === "newline" || next.kind === "comment" || next.text === "}");
+      return !(
+        next === undefined ||
+        next.kind === "newline" ||
+        next.kind === "comment" ||
+        next.text === "}"
+      );
     }),
   );
 
@@ -121,17 +144,51 @@ interface GroupNode {
   readonly expanded: boolean;
 }
 
-const closing: Readonly<Record<string, string>> = { "(": ")", "[": "]", "{": "}", "<": ">" };
+const closing: Readonly<Record<string, string>> = {
+  "(": ")",
+  "[": "]",
+  "{": "}",
+  "<": ">",
+};
 
-const isOpen = (t: Token): boolean => t.kind === "punctuation" && t.text in closing;
-const isClose = (t: Token): boolean => t.kind === "punctuation" && [")", "]", "}", ">"].includes(t.text);
-const isSeparator = (t: Token): boolean => isPunctuation(t, ",") || isPunctuation(t, ";");
-const isBlankToken = (t: Token): boolean => t.kind === "whitespace" || t.kind === "newline";
+const isOpen = (t: Token): boolean =>
+  t.kind === "punctuation" && t.text in closing;
+const isClose = (t: Token): boolean =>
+  t.kind === "punctuation" && [")", "]", "}", ">"].includes(t.text);
+const isSeparator = (t: Token): boolean =>
+  isPunctuation(t, ",") || isPunctuation(t, ";");
+const isBlankToken = (t: Token): boolean =>
+  t.kind === "whitespace" || t.kind === "newline";
 
 // Tokens after which a line break continues the member instead of ending it.
-const continuesAfter = new Set([":", "=", "|", "&", "=>", ",", "?", "extends", "keyof", "typeof", "readonly", "new"]);
+const continuesAfter = new Set([
+  ":",
+  "=",
+  "|",
+  "&",
+  "=>",
+  ",",
+  "?",
+  "extends",
+  "keyof",
+  "typeof",
+  "readonly",
+  "new",
+]);
 // Tokens that continue the previous line when they start the next one.
-const continuesBefore = new Set(["|", "&", "=>", "?", ":", "extends", ".", "=", ")", "]", ">"]);
+const continuesBefore = new Set([
+  "|",
+  "&",
+  "=>",
+  "?",
+  ":",
+  "extends",
+  ".",
+  "=",
+  ")",
+  "]",
+  ">",
+]);
 
 const significantBefore = (nodes: ReadonlyArray<Node>): O.Option<string> =>
   pipe(
@@ -151,17 +208,18 @@ const significantBefore = (nodes: ReadonlyArray<Node>): O.Option<string> =>
 const MAX_DEPTH = 64;
 const MAX_GROUPS = 500;
 
-const parseNodes = (tokens: ReadonlyArray<Token>): O.Option<ReadonlyArray<Node>> => {
+const parseNodes = (
+  tokens: ReadonlyArray<Token>,
+): O.Option<ReadonlyArray<Node>> => {
   let index = 0;
   let groups = 0;
 
   const nextSignificant = (): O.Option<string> => {
-    let j = index;
-    while (j < tokens.length && isBlankToken(tokens[j] as Token)) j += 1;
-    return pipe(
-      O.fromNullable(tokens[j]),
-      O.map((t) => t.text),
-    );
+    for (let j = index; j < tokens.length; j++) {
+      const t = tokens[j];
+      if (t !== undefined && !isBlankToken(t)) return O.some(t.text);
+    }
+    return O.none;
   };
 
   const parseGroup = (open: string, depth: number): O.Option<GroupNode> => {
@@ -171,8 +229,7 @@ const parseNodes = (tokens: ReadonlyArray<Token>): O.Option<ReadonlyArray<Node>>
     let current: Array<Node> = [];
     let expanded = false;
     let first = true;
-    while (index < tokens.length) {
-      const t = tokens[index] as Token;
+    for (let t = tokens[index]; t !== undefined; t = tokens[index]) {
       index += 1;
       if (first && !isBlankToken(t)) first = false;
       if (first && t.kind === "newline" && open === "{") expanded = true;
@@ -192,7 +249,9 @@ const parseNodes = (tokens: ReadonlyArray<Token>): O.Option<ReadonlyArray<Node>>
         // Inside `{ }`, a line break between members separates them like `;`.
         open === "{" &&
         t.kind === "newline" &&
-        O.exists((s: string) => !continuesAfter.has(s))(significantBefore(current)) &&
+        O.exists((s: string) => !continuesAfter.has(s))(
+          significantBefore(current),
+        ) &&
         !O.exists((s: string) => continuesBefore.has(s))(nextSignificant())
       ) {
         items.push({ nodes: current, separator: O.none });
@@ -203,8 +262,7 @@ const parseNodes = (tokens: ReadonlyArray<Token>): O.Option<ReadonlyArray<Node>>
   };
 
   const nodes: Array<Node> = [];
-  while (index < tokens.length) {
-    const t = tokens[index] as Token;
+  for (let t = tokens[index]; t !== undefined; t = tokens[index]) {
     index += 1;
     if (isClose(t)) return O.none;
     if (isOpen(t)) {
@@ -220,17 +278,22 @@ const parseNodes = (tokens: ReadonlyArray<Token>): O.Option<ReadonlyArray<Node>>
 // normalization
 // -------------------------------------------------------------------------------------
 
-const space: TextNode = { _tag: "Text", token: { kind: "whitespace", text: " " } };
-const isBlank = (n: Node): boolean => n._tag === "Text" && isBlankToken(n.token);
+const space: TextNode = {
+  _tag: "Text",
+  token: { kind: "whitespace", text: " " },
+};
+const isBlank = (n: Node | undefined): boolean =>
+  n?._tag === "Text" && isBlankToken(n.token);
 const isUnionOperator = (n: Node | undefined): boolean =>
-  n?._tag === "Text" && (isPunctuation(n.token, "|") || isPunctuation(n.token, "&"));
+  n?._tag === "Text" &&
+  (isPunctuation(n.token, "|") || isPunctuation(n.token, "&"));
 
 /** Collapses blanks to one space, trims, and drops a leading `|` or `&`. */
 const normalizeRun = (nodes: ReadonlyArray<Node>): ReadonlyArray<Node> => {
   const out: Array<Node> = [];
   for (const node of nodes) {
     if (isBlank(node)) {
-      if (out.length > 0 && !isBlank(out[out.length - 1] as Node)) out.push(space);
+      if (out.length > 0 && !isBlank(out[out.length - 1])) out.push(space);
     } else {
       const previous = pipe(
         RA.findLast((n: Node) => !isBlank(n))(out),
@@ -238,12 +301,15 @@ const normalizeRun = (nodes: ReadonlyArray<Node>): ReadonlyArray<Node> => {
       );
       const leadsUnion =
         isUnionOperator(node) &&
-        (previous === undefined || (previous._tag === "Text" && ["=", ":", "=>"].includes(previous.token.text)));
-      if (!leadsUnion) out.push(node._tag === "Group" ? normalizeGroup(node) : node);
+        (previous === undefined ||
+          (previous._tag === "Text" &&
+            ["=", ":", "=>"].includes(previous.token.text)));
+      if (!leadsUnion)
+        out.push(node._tag === "Group" ? normalizeGroup(node) : node);
     }
   }
-  while (out.length > 0 && isBlank(out[out.length - 1] as Node)) out.pop();
-  while (out.length > 0 && isBlank(out[0] as Node)) out.shift();
+  while (out.length > 0 && isBlank(out[out.length - 1])) out.pop();
+  while (out.length > 0 && isBlank(out[0])) out.shift();
   return unwrapReturnType(out);
 };
 
@@ -262,7 +328,10 @@ const unwrapReturnType = (nodes: Array<Node>): Array<Node> => {
     isPunctuation(arrow.token, "=>")
   ) {
     // `=> ((A))`: every redundant pair goes.
-    return unwrapReturnType([...nodes.slice(0, -1), ...(last.items[0] as Item).nodes]);
+    return unwrapReturnType([
+      ...nodes.slice(0, -1),
+      ...(last.items[0]?.nodes ?? []),
+    ]);
   }
   return nodes;
 };
@@ -276,18 +345,22 @@ const normalizeGroup = (group: GroupNode): GroupNode => ({
   ),
 });
 
-const isTopLevelSemicolon = (n: Node | undefined): boolean => n?._tag === "Text" && isPunctuation(n.token, ";");
+const isTopLevelSemicolon = (n: Node | undefined): boolean =>
+  n?._tag === "Text" && isPunctuation(n.token, ";");
 
 const normalize = (nodes: ReadonlyArray<Node>): ReadonlyArray<Node> => {
   const run = normalizeRun(nodes);
-  return isTopLevelSemicolon(run[run.length - 1]) ? normalizeRun(run.slice(0, -1)) : run;
+  return isTopLevelSemicolon(run[run.length - 1])
+    ? normalizeRun(run.slice(0, -1))
+    : run;
 };
 
 // -------------------------------------------------------------------------------------
 // printing
 // -------------------------------------------------------------------------------------
 
-const flat = (nodes: ReadonlyArray<Node>): string => nodes.map(flatNode).join("");
+const flat = (nodes: ReadonlyArray<Node>): string =>
+  nodes.map(flatNode).join("");
 
 /** Flat text of each group, computed once: layout asks for it again at every step. */
 const flatGroups = new WeakMap<GroupNode, string>();
@@ -307,7 +380,10 @@ const flatNode = (node: Node): string => {
       return `${flat(item.nodes)}${separator} `;
     })
     .join("");
-  const text = node.items.length === 0 ? node.open + node.close : node.open + pad + body + pad + node.close;
+  const text =
+    node.items.length === 0
+      ? node.open + node.close
+      : node.open + pad + body + pad + node.close;
   flatGroups.set(node, text);
   return text;
 };
@@ -319,18 +395,26 @@ const isExpanded = (group: GroupNode): boolean => {
   const cached = expandedGroups.get(group);
   if (cached !== undefined) return cached;
   // An empty `{ }` prints as `{}`, however it was written.
-  const expanded = (group.expanded && group.items.length > 0) || group.items.some((item) => hasExpanded(item.nodes));
+  const expanded =
+    (group.expanded && group.items.length > 0) ||
+    group.items.some((item) => hasExpanded(item.nodes));
   expandedGroups.set(group, expanded);
   return expanded;
 };
 
 /** A forced break makes the flat form unusable. */
-const hasExpanded = (nodes: ReadonlyArray<Node>): boolean => nodes.some((n) => n._tag === "Group" && isExpanded(n));
+const hasExpanded = (nodes: ReadonlyArray<Node>): boolean =>
+  nodes.some((n) => n._tag === "Group" && isExpanded(n));
 
-const lastLineWidth = (text: string): number => text.length - (text.lastIndexOf("\n") + 1);
+const lastLineWidth = (text: string): number =>
+  text.length - (text.lastIndexOf("\n") + 1);
 
 /** Whether the nodes fit flat from `column`; stops at the first node past the width. */
-const fits = (nodes: ReadonlyArray<Node>, column: number, width: number): boolean => {
+const fits = (
+  nodes: ReadonlyArray<Node>,
+  column: number,
+  width: number,
+): boolean => {
   let room = width - column;
   for (const node of nodes) {
     if (node._tag === "Group" && isExpanded(node)) return false;
@@ -350,7 +434,9 @@ const pickGroup = (nodes: ReadonlyArray<Node>): O.Option<number> => {
   const candidates = pipe(
     nodes,
     RA.filterMapWithIndex((i, node) =>
-      node._tag === "Group" && node.items.length > 0 ? O.some({ i, node }) : O.none,
+      node._tag === "Group" && node.items.length > 0
+        ? O.some({ i, node })
+        : O.none,
     ),
   );
   const first = (p: (node: GroupNode) => boolean) =>
@@ -366,7 +452,10 @@ const pickGroup = (nodes: ReadonlyArray<Node>): O.Option<number> => {
   );
 };
 
-const isText = (text: string) => (n: Node): boolean => n._tag === "Text" && n.token.text === text;
+const isText =
+  (text: string) =>
+  (n: Node): boolean =>
+    n._tag === "Text" && n.token.text === text;
 
 /**
  * A union at this level: `A | B`, but not `() => A | B` (a function that
@@ -401,18 +490,28 @@ const unionStart = (nodes: ReadonlyArray<Node>): O.Option<number> =>
         RA.findIndex(isText(":")),
         // Not the `:` of a conditional type: a `?` only marks an optional member.
         O.filter((i) =>
-          nodes.slice(0, i).every((n, k) => n._tag === "Text" && (!isText("?")(n) || k === i - 1)),
+          nodes
+            .slice(0, i)
+            .every(
+              (n, k) => n._tag === "Text" && (!isText("?")(n) || k === i - 1),
+            ),
         ),
       ),
     ),
     O.filter((i) => isUnion(nodes.slice(i + 1))),
   );
 
-const splitUnion = (nodes: ReadonlyArray<Node>): ReadonlyArray<ReadonlyArray<Node>> => {
+const splitUnion = (
+  nodes: ReadonlyArray<Node>,
+): ReadonlyArray<ReadonlyArray<Node>> => {
   const members: Array<ReadonlyArray<Node>> = [];
   let current: Array<Node> = [];
   for (const node of nodes) {
-    if (isUnionOperator(node) && node._tag === "Text" && node.token.text === "|") {
+    if (
+      isUnionOperator(node) &&
+      node._tag === "Text" &&
+      node.token.text === "|"
+    ) {
       members.push(normalizeRun(current));
       current = [];
     } else current.push(node);
@@ -425,18 +524,40 @@ const splitUnion = (nodes: ReadonlyArray<Node>): ReadonlyArray<ReadonlyArray<Nod
  * Lays out a run of nodes that starts at `column`, indenting broken groups
  * from `indent`. A `fragment` is the text before or after a broken group: it
  * is not a whole declaration or member, so it holds no union to break.
+ * `trailing` is the width of what follows the run on its last line, such as
+ * the bracket of the group that breaks after it. Only the last line leaves
+ * room for it: the lines of a group broken earlier in the run keep the whole
+ * width, so a second pass lays them out the same.
  */
-const layout = (nodes: ReadonlyArray<Node>, column: number, indent: number, width: number, fragment = false): string => {
-  if (fits(nodes, column, width)) return flat(nodes);
+const layout = (
+  nodes: ReadonlyArray<Node>,
+  column: number,
+  indent: number,
+  width: number,
+  fragment = false,
+  trailing = 0,
+): string => {
+  if (fits(nodes, column, width - trailing)) return flat(nodes);
   // A member written over several lines breaks the union too, as in Prettier.
   const union = fragment ? O.none : unionStart(nodes);
   if (O.isSome(union)) {
-    const head = layout(normalizeRun(nodes.slice(0, union.value + 1)), column, indent, width, true);
+    const head = layout(
+      normalizeRun(nodes.slice(0, union.value + 1)),
+      column,
+      indent,
+      width,
+      true,
+    );
     const members = splitUnion(nodes.slice(union.value + 1));
     const pad = " ".repeat(indent + 2);
     return (
       head +
-      members.map((member) => `\n${pad}| ${layout(member, indent + 4, indent + 4, width)}`).join("")
+      members
+        .map((member, k) => {
+          const after = k === members.length - 1 ? trailing : 0;
+          return `\n${pad}| ${layout(member, indent + 4, indent + 4, width, false, after)}`;
+        })
+        .join("")
     );
   }
   return pipe(
@@ -445,13 +566,36 @@ const layout = (nodes: ReadonlyArray<Node>, column: number, indent: number, widt
       () => flat(nodes),
       (i) => {
         const group = nodes[i] as GroupNode;
-        const prefix = layout(nodes.slice(0, i), column, indent, width - group.open.length, true);
+        const prefix = layout(
+          nodes.slice(0, i),
+          column,
+          indent,
+          width,
+          true,
+          group.open.length,
+        );
         const head = prefix + group.open;
-        const startColumn = prefix.includes("\n") ? lastLineWidth(head) : column + head.length;
-        const broken = breakGroup(group, indent, width, trailingWidth(nodes.slice(i + 1)))(startColumn);
+        const startColumn = prefix.includes("\n")
+          ? lastLineWidth(head)
+          : column + head.length;
+        const broken = breakGroup(
+          group,
+          indent,
+          width,
+          trailingWidth(nodes.slice(i + 1), trailing),
+        )(startColumn);
         // A hugged group can stay on the line it started on.
-        const endColumn = broken.includes("\n") ? lastLineWidth(broken) : startColumn + broken.length;
-        const suffix = layout(nodes.slice(i + 1), endColumn, indent, width, true);
+        const endColumn = broken.includes("\n")
+          ? lastLineWidth(broken)
+          : startColumn + broken.length;
+        const suffix = layout(
+          nodes.slice(i + 1),
+          endColumn,
+          indent,
+          width,
+          true,
+          trailing,
+        );
         return head + broken + suffix;
       },
     ),
@@ -460,15 +604,16 @@ const layout = (nodes: ReadonlyArray<Node>, column: number, indent: number, widt
 
 /**
  * How much of what follows a group must stay on its closing line: the text up
- * to the next bracket, where the line could break again.
+ * to the next bracket, where the line could break again, or else to the end
+ * of the run and what follows it there.
  */
-const trailingWidth = (rest: ReadonlyArray<Node>): number => {
+const trailingWidth = (rest: ReadonlyArray<Node>, trailing = 0): number => {
   let total = 0;
   for (const node of rest) {
     if (node._tag === "Group") return total + node.open.length;
     total += node.token.text.length;
   }
-  return total;
+  return total + trailing;
 };
 
 /** Prints a group's content, one item per line, and its closing bracket. */
@@ -479,18 +624,33 @@ const breakGroup =
     const only = items.length === 1 ? items[0] : undefined;
     const sole = only?.nodes.length === 1 ? only.nodes[0] : undefined;
     if (items.length === 0) return group.close;
-    if (sole?._tag === "Group" && (sole.open === "{" || sole.open === "[") && sole.items.length > 0 && !group.expanded) {
+    if (
+      sole?._tag === "Group" &&
+      (sole.open === "{" || sole.open === "[") &&
+      sole.items.length > 0 &&
+      !group.expanded
+    ) {
       // Prettier hugs a lone object or tuple: `Readonly<{` ... `}>`.
       const text = fits([sole], column, width - group.close.length - trailing)
         ? flatNode(sole)
-        : sole.open + breakGroup(sole, indent, width)(column + 1);
+        : sole.open +
+          breakGroup(
+            sole,
+            indent,
+            width,
+            group.close.length + trailing,
+          )(column + 1);
       return text + group.close;
     }
     const inner = indent + 2;
     const pad = " ".repeat(inner);
     const lines = items.map((item, k) => {
       const comma = group.open !== "{" && k < items.length - 1 ? "," : "";
-      return pad + layout(item.nodes, inner, inner, width - comma.length) + comma;
+      return (
+        pad +
+        layout(item.nodes, inner, inner, width, false, comma.length) +
+        comma
+      );
     });
     return `\n${lines.join("\n")}\n${" ".repeat(indent)}${group.close}`;
   };
@@ -505,7 +665,9 @@ const breakGroup =
  * @category formatters
  * @since 0.1.0
  */
-export const formatSignature = (options: FormatOptions = defaultFormatOptions): ((signature: string) => string) => {
+export const formatSignature = (
+  options: FormatOptions = defaultFormatOptions,
+): ((signature: string) => string) => {
   const cache = cacheFor(options);
   return (signature) => {
     const cached = cache.get(signature);
@@ -518,12 +680,22 @@ export const formatSignature = (options: FormatOptions = defaultFormatOptions): 
 };
 
 const format = (options: FormatOptions, signature: string): string => {
-  const tokens = requoteTokens(pipe(tokenize(signature.trim()), I.toArray), options);
-  const keepLayout = () => trimLineEnds(dropSemicolons(tokens).map((t) => t.text).join(""));
+  const tokens = requoteTokens(
+    pipe(tokenize(signature.trim()), I.toArray),
+    options,
+  );
+  const keepLayout = () =>
+    trimLineEnds(
+      dropSemicolons(tokens)
+        .map((t) => t.text)
+        .join(""),
+    );
   if (tokens.some((t) => t.kind === "comment")) return keepLayout();
   return pipe(
     parseNodes(tokens),
-    O.match(keepLayout, (nodes) => trimLineEnds(layout(normalize(nodes), 0, 0, options.printWidth))),
+    O.match(keepLayout, (nodes) =>
+      trimLineEnds(layout(normalize(nodes), 0, 0, options.printWidth)),
+    ),
   );
 };
 

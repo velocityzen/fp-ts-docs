@@ -146,7 +146,8 @@ export interface Export extends Documentable {
  * @category model
  * @since 0.1.0
  */
-export type Printable = Class | Constant | Export | Function | Interface | TypeAlias;
+export type Printable =
+  Class | Constant | Export | Function | Interface | TypeAlias;
 
 /**
  * @category constructors
@@ -208,13 +209,23 @@ export const Class = (
   methods: ReadonlyArray<Method>,
   staticMethods: ReadonlyArray<Method>,
   properties: ReadonlyArray<Property>,
-): Class => ({ _tag: "Class", ...documentable, signature, methods, staticMethods, properties });
+): Class => ({
+  _tag: "Class",
+  ...documentable,
+  signature,
+  methods,
+  staticMethods,
+  properties,
+});
 
 /**
  * @category constructors
  * @since 0.1.0
  */
-export const Constant = (documentable: Documentable, signature: string): Constant => ({
+export const Constant = (
+  documentable: Documentable,
+  signature: string,
+): Constant => ({
   _tag: "Constant",
   ...documentable,
   signature,
@@ -224,7 +235,10 @@ export const Constant = (documentable: Documentable, signature: string): Constan
  * @category constructors
  * @since 0.1.0
  */
-export const Method = (documentable: Documentable, signatures: ReadonlyArray<string>): Method => ({
+export const Method = (
+  documentable: Documentable,
+  signatures: ReadonlyArray<string>,
+): Method => ({
   ...documentable,
   signatures,
 });
@@ -233,7 +247,10 @@ export const Method = (documentable: Documentable, signatures: ReadonlyArray<str
  * @category constructors
  * @since 0.1.0
  */
-export const Property = (documentable: Documentable, signature: string): Property => ({
+export const Property = (
+  documentable: Documentable,
+  signature: string,
+): Property => ({
   ...documentable,
   signature,
 });
@@ -242,7 +259,10 @@ export const Property = (documentable: Documentable, signature: string): Propert
  * @category constructors
  * @since 0.1.0
  */
-export const Interface = (documentable: Documentable, signature: string): Interface => ({
+export const Interface = (
+  documentable: Documentable,
+  signature: string,
+): Interface => ({
   _tag: "Interface",
   ...documentable,
   signature,
@@ -252,7 +272,10 @@ export const Interface = (documentable: Documentable, signature: string): Interf
  * @category constructors
  * @since 0.1.0
  */
-export const Function = (documentable: Documentable, signatures: ReadonlyArray<string>): Function => ({
+export const Function = (
+  documentable: Documentable,
+  signatures: ReadonlyArray<string>,
+): Function => ({
   _tag: "Function",
   ...documentable,
   signatures,
@@ -262,7 +285,10 @@ export const Function = (documentable: Documentable, signatures: ReadonlyArray<s
  * @category constructors
  * @since 0.1.0
  */
-export const TypeAlias = (documentable: Documentable, signature: string): TypeAlias => ({
+export const TypeAlias = (
+  documentable: Documentable,
+  signature: string,
+): TypeAlias => ({
   _tag: "TypeAlias",
   ...documentable,
   signature,
@@ -315,7 +341,8 @@ export const moduleName = (module: Pick<Module, "path">): string => {
  * @category utils
  * @since 0.1.0
  */
-export const moduleTitle = (module: Pick<Module, "path">): string => module.path.join("/");
+export const moduleTitle = (module: Pick<Module, "path">): string =>
+  module.path.join("/");
 
 /**
  * Every printable declaration of a module, in docs-ts order.

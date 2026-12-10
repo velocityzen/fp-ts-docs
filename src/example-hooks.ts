@@ -16,10 +16,13 @@ import * as NodePath from "node:path";
 import { pathToFileURL } from "node:url";
 
 // examples.ts sets it; importing a constant from there would load the whole tool here.
-const root = process.env["FP_TS_DOCS_ROOT"] ?? process.cwd();
+const root = process.env.FP_TS_DOCS_ROOT ?? process.cwd();
 const fromRoot = createRequire(NodePath.join(root, "package.json"));
 
-const resolveWith = (require: NodeJS.Require, specifier: string): string | undefined => {
+const resolveWith = (
+  require: NodeJS.Require,
+  specifier: string,
+): string | undefined => {
   try {
     return pathToFileURL(require.resolve(specifier)).href;
   } catch {
@@ -27,9 +30,17 @@ const resolveWith = (require: NodeJS.Require, specifier: string): string | undef
   }
 };
 
-const fallback = (specifier: string, parentURL: string | undefined): string | undefined => {
-  const parent = parentURL?.startsWith("file:") ? createRequire(parentURL) : undefined;
-  return (parent === undefined ? undefined : resolveWith(parent, specifier)) ?? resolveWith(fromRoot, specifier);
+const fallback = (
+  specifier: string,
+  parentURL: string | undefined,
+): string | undefined => {
+  const parent = parentURL?.startsWith("file:")
+    ? createRequire(parentURL)
+    : undefined;
+  return (
+    (parent === undefined ? undefined : resolveWith(parent, specifier)) ??
+    resolveWith(fromRoot, specifier)
+  );
 };
 
 // `require.resolve` runs these hooks too: the fallback must not fall back again.

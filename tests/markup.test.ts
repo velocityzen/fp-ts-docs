@@ -2,17 +2,22 @@ import { describe, expect, test } from "vitest";
 import { escapeHtml } from "../src/highlight.ts";
 import { markdownToHtml } from "../src/markup.ts";
 
-const html = (markdown: string) => markdownToHtml(markdown, { code: (source) => escapeHtml(source) });
+const html = (markdown: string) =>
+  markdownToHtml(markdown, { code: (source) => escapeHtml(source) });
 
 describe("markdownToHtml", () => {
   test("paragraphs and inline markup", () => {
-    expect(html("Some *em*, **strong**, ~~gone~~ and `a < b`.\nSecond line.")).toBe(
+    expect(
+      html("Some *em*, **strong**, ~~gone~~ and `a < b`.\nSecond line."),
+    ).toBe(
       "<p>Some <em>em</em>, <strong>strong</strong>, <del>gone</del> and <code>a &lt; b</code>.\nSecond line.</p>",
     );
   });
 
   test("underscores inside words are not emphasis", () => {
-    expect(html("snake_case_name and _em_")).toBe("<p>snake_case_name and <em>em</em></p>");
+    expect(html("snake_case_name and _em_")).toBe(
+      "<p>snake_case_name and <em>em</em></p>",
+    );
   });
 
   test("headings get ids", () => {
@@ -35,14 +40,20 @@ describe("markdownToHtml", () => {
   });
 
   test("links: inline, reference, bare and auto", () => {
-    expect(html('[a](https://a.dev "A") [b][ref] https://c.dev. <https://d.dev>\n\n[ref]: https://b.dev')).toBe(
+    expect(
+      html(
+        '[a](https://a.dev "A") [b][ref] https://c.dev. <https://d.dev>\n\n[ref]: https://b.dev',
+      ),
+    ).toBe(
       '<p><a href="https://a.dev" title="A">a</a> <a href="https://b.dev">b</a> ' +
         '<a href="https://c.dev">https://c.dev</a>. <a href="https://d.dev">https://d.dev</a></p>',
     );
   });
 
   test("images", () => {
-    expect(html("![logo *x*](logo.png)")).toBe('<p><img src="logo.png" alt="logo x"></p>');
+    expect(html("![logo *x*](logo.png)")).toBe(
+      '<p><img src="logo.png" alt="logo x"></p>',
+    );
   });
 
   test("tables with alignment", () => {
@@ -53,7 +64,9 @@ describe("markdownToHtml", () => {
   });
 
   test("block quotes and rules", () => {
-    expect(html("> quoted\n\n---")).toBe("<blockquote>\n<p>quoted</p>\n</blockquote>\n<hr>");
+    expect(html("> quoted\n\n---")).toBe(
+      "<blockquote>\n<p>quoted</p>\n</blockquote>\n<hr>",
+    );
   });
 
   test("HTML passes through, other text is escaped", () => {
@@ -67,7 +80,8 @@ describe("markdownToHtml", () => {
   });
 
   test("nesting deeper than 50 levels is escaped text, without overflowing the stack", () => {
-    const deep = (n: number, f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i)).join("\n");
+    const deep = (n: number, f: (i: number) => string) =>
+      Array.from({ length: n }, (_, i) => f(i)).join("\n");
     expect(html(deep(3, (i) => `${"  ".repeat(i)}- item ${i}`))).toBe(
       "<ul>\n<li>item 0\n<ul>\n<li>item 1\n<ul>\n<li>item 2</li>\n</ul></li>\n</ul></li>\n</ul>",
     );
@@ -83,8 +97,11 @@ describe("markdownToHtml", () => {
   });
 
   test("links can be rewritten", () => {
-    expect(markdownToHtml("[m](./modules/A.ts.md#x)", { code: (s) => s, href: (u) => u.replace(".md", ".html") })).toBe(
-      '<p><a href="./modules/A.ts.html#x">m</a></p>',
-    );
+    expect(
+      markdownToHtml("[m](./modules/A.ts.md#x)", {
+        code: (s) => s,
+        href: (u) => u.replace(".md", ".html"),
+      }),
+    ).toBe('<p><a href="./modules/A.ts.html#x">m</a></p>');
   });
 });

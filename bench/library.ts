@@ -18,7 +18,8 @@ export interface LibraryOptions {
 
 const NAME = "synthetic";
 
-const doc = (lines: ReadonlyArray<string>): string => `/**\n${lines.map((l) => (l === "" ? " *" : ` * ${l}`)).join("\n")}\n */`;
+const doc = (lines: ReadonlyArray<string>): string =>
+  `/**\n${lines.map((l) => (l === "" ? " *" : ` * ${l}`)).join("\n")}\n */`;
 
 const description = (i: number, j: number): ReadonlyArray<string> => [
   `Declaration ${j} of module ${i}: maps a \`Box\` with **care**, see [the guide](https://example.com/${i}/${j}).`,
@@ -27,7 +28,11 @@ const description = (i: number, j: number): ReadonlyArray<string> => [
   "- is _lazy_ where it can be",
 ];
 
-const example = (i: number, j: number, code: ReadonlyArray<string>): ReadonlyArray<string> => [
+const example = (
+  i: number,
+  j: number,
+  code: ReadonlyArray<string>,
+): ReadonlyArray<string> => [
   "@example",
   `import * as M from '${NAME}/Module${i}'`,
   "",
@@ -38,7 +43,9 @@ const example = (i: number, j: number, code: ReadonlyArray<string>): ReadonlyArr
 
 /** Declaration `j` of module `i`, with its documentation. */
 const declaration = (i: number, j: number, withExample: boolean): string => {
-  const category = ["model", "constructors", "mapping", "utils", "instances"][j % 5] as string;
+  const category =
+    ["model", "constructors", "mapping", "utils", "instances"][j % 5] ??
+    "utils";
   const tags = (code: ReadonlyArray<string>) => [
     ...description(i, j),
     "",
@@ -96,8 +103,13 @@ export const limit${j}: ${j} = ${j}`;
 };
 
 const moduleSource = (i: number, options: LibraryOptions): string => {
-  const imports = i > 0 ? `import type * as Previous from './Module${i - 1}.js'\n\n` : "";
-  const header = doc([`Module ${i} of the synthetic library.`, "", "@since 1.0.0"]);
+  const imports =
+    i > 0 ? `import type * as Previous from './Module${i - 1}.js'\n\n` : "";
+  const header = doc([
+    `Module ${i} of the synthetic library.`,
+    "",
+    "@since 1.0.0",
+  ]);
   const declarations = Array.from({ length: options.declarations }, (_, j) =>
     declaration(i, j, (j * 7919 + i * 104729) % 1000 < options.examples * 1000),
   );
@@ -106,30 +118,57 @@ const moduleSource = (i: number, options: LibraryOptions): string => {
 
 /** Writes a library into a new temporary directory and returns its path. */
 export const writeLibrary = (options: LibraryOptions): string => {
-  const root = fs.realpathSync(fs.mkdtempSync(NodePath.join(os.tmpdir(), "fp-ts-docs-synthetic-")));
+  const root = fs.realpathSync(
+    fs.mkdtempSync(NodePath.join(os.tmpdir(), "fp-ts-docs-synthetic-")),
+  );
   const write = (path: string, text: string) => {
-    fs.mkdirSync(NodePath.dirname(NodePath.join(root, path)), { recursive: true });
+    fs.mkdirSync(NodePath.dirname(NodePath.join(root, path)), {
+      recursive: true,
+    });
     fs.writeFileSync(NodePath.join(root, path), text);
   };
-  write("package.json", JSON.stringify({ name: NAME, version: "1.0.0", type: "module", repository: "acme/synthetic" }));
+  write(
+    "package.json",
+    JSON.stringify({
+      name: NAME,
+      version: "1.0.0",
+      type: "module",
+      repository: "acme/synthetic",
+    }),
+  );
   write(
     "tsconfig.json",
     JSON.stringify({
-      compilerOptions: { strict: true, target: "es2022", module: "esnext", moduleResolution: "bundler", types: ["node"], noEmit: true },
+      compilerOptions: {
+        strict: true,
+        target: "es2022",
+        module: "esnext",
+        moduleResolution: "bundler",
+        types: ["node"],
+        noEmit: true,
+      },
       include: ["src"],
     }),
   );
-  for (let i = 0; i < options.modules; i++) write(`src/Module${i}.ts`, moduleSource(i, options));
+  for (let i = 0; i < options.modules; i++)
+    write(`src/Module${i}.ts`, moduleSource(i, options));
   write(
     "src/index.ts",
     `${doc(["The synthetic library.", "", "@since 1.0.0"])}\n\n${Array.from(
       { length: options.modules },
-      (_, i) => `${doc(["@since 1.0.0"])}\nexport * as Module${i} from './Module${i}.js'`,
+      (_, i) =>
+        `${doc(["@since 1.0.0"])}\nexport * as Module${i} from './Module${i}.js'`,
     ).join("\n\n")}\n`,
   );
   // Examples import node:assert, so they need @types/node: share this project's packages.
-  fs.symlinkSync(NodePath.join(import.meta.dirname, "..", "node_modules"), NodePath.join(root, "node_modules"), "dir");
+  fs.symlinkSync(
+    NodePath.join(import.meta.dirname, "..", "node_modules"),
+    NodePath.join(root, "node_modules"),
+    "dir",
+  );
   return root;
 };
 
-export const removeLibrary = (root: string): void => fs.rmSync(root, { recursive: true, force: true });
+export const removeLibrary = (root: string): void => {
+  fs.rmSync(root, { recursive: true, force: true });
+};

@@ -17,6 +17,11 @@ describe("slug", () => {
 describe("slugger", () => {
   test("numbers repeated headings", () => {
     const s = slugger();
-    expect(["apply", "Apply", "apply", "apply-1"].map(s.slug)).toEqual(["apply", "apply-1", "apply-2", "apply-1-1"]);
+    expect(["apply", "Apply", "apply", "apply-1"].map(s.slug)).toEqual([
+      "apply",
+      "apply-1",
+      "apply-2",
+      "apply-1-1",
+    ]);
   });
 });

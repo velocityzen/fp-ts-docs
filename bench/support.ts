@@ -3,9 +3,14 @@
  * once, so each benchmark times one stage on the same input.
  */
 import * as E from "fp-ts/lib/Either.js";
+import { constVoid } from "fp-ts/lib/function.js";
 import * as O from "fp-ts/lib/Option.js";
 import * as Docs from "../src/docs.ts";
-import type { Capabilities, Environment, Rendered } from "../src/environment.ts";
+import type {
+  Capabilities,
+  Environment,
+  Rendered,
+} from "../src/environment.ts";
 import { nodeFileSystem } from "../src/file-system.ts";
 import type { Logger } from "../src/logger.ts";
 import type * as M from "../src/model.ts";
@@ -17,10 +22,17 @@ export const SIZES = {
   large: { modules: 60, declarations: 42, examples: 0 },
 } as const satisfies Record<string, LibraryOptions>;
 
-export const silent: Logger = { debug: () => () => {}, info: () => () => {}, warn: () => () => {}, error: () => () => {} };
+export const silent: Logger = {
+  debug: () => constVoid,
+  info: () => constVoid,
+  warn: () => constVoid,
+  error: () => constVoid,
+};
 
 /** The value of a `TaskEither`, or a thrown error. */
-export const run = async <A>(task: () => Promise<E.Either<string, A>>): Promise<A> => {
+export const run = async <A>(
+  task: () => Promise<E.Either<string, A>>,
+): Promise<A> => {
   const result = await task();
   if (E.isLeft(result)) throw new Error(result.left);
   return result.right;
@@ -38,8 +50,16 @@ export interface Prepared {
 /** Writes a library and runs every stage once, for the benchmarks' inputs. */
 export const prepare = async (options: LibraryOptions): Promise<Prepared> => {
   const root = writeLibrary(options);
-  const capabilities: Capabilities = { cwd: root, fileSystem: nodeFileSystem, logger: silent };
-  const config = await run(Docs.readConfig({ overrides: { outputs: ["html", "markdown", "json"] } })(capabilities));
+  const capabilities: Capabilities = {
+    cwd: root,
+    fileSystem: nodeFileSystem,
+    logger: silent,
+  };
+  const config = await run(
+    Docs.readConfig({ overrides: { outputs: ["html", "markdown", "json"] } })(
+      capabilities,
+    ),
+  );
   const env: Environment = { ...capabilities, config };
   const files = await run(Docs.discover(env));
   const modules = await run(Docs.parse(files)(env));
@@ -48,7 +68,9 @@ export const prepare = async (options: LibraryOptions): Promise<Prepared> => {
 };
 
 /** Every signature of the modules, as the parser produced them. */
-export const signatures = (modules: ReadonlyArray<M.Module>): ReadonlyArray<string> =>
+export const signatures = (
+  modules: ReadonlyArray<M.Module>,
+): ReadonlyArray<string> =>
   modules.flatMap((m) => [
     ...m.functions.flatMap((f) => f.signatures),
     ...m.constants.map((c) => c.signature),
@@ -57,15 +79,25 @@ export const signatures = (modules: ReadonlyArray<M.Module>): ReadonlyArray<stri
     ...m.exports.map((e) => e.signature),
     ...m.classes.flatMap((c) => [
       c.signature,
-      ...[...c.staticMethods, ...c.methods].flatMap((method) => method.signatures),
+      ...[...c.staticMethods, ...c.methods].flatMap(
+        (method) => method.signatures,
+      ),
       ...c.properties.map((p) => p.signature),
     ]),
   ]);
 
 /** Every description of the modules and their declarations. */
-export const descriptions = (modules: ReadonlyArray<M.Module>): ReadonlyArray<string> =>
+export const descriptions = (
+  modules: ReadonlyArray<M.Module>,
+): ReadonlyArray<string> =>
   modules.flatMap((m) =>
-    [m, ...m.functions, ...m.constants, ...m.interfaces, ...m.typeAliases, ...m.exports, ...m.classes].flatMap((d) =>
-      O.isSome(d.description) ? [d.description.value] : [],
-    ),
+    [
+      m,
+      ...m.functions,
+      ...m.constants,
+      ...m.interfaces,
+      ...m.typeAliases,
+      ...m.exports,
+      ...m.classes,
+    ].flatMap((d) => (O.isSome(d.description) ? [d.description.value] : [])),
   );

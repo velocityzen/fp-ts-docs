@@ -12,7 +12,15 @@ import { type Token, tokenize } from "./tokens.ts";
 const hasSpecial = /[&<>"']/;
 
 const escapeCharacter = (ch: string): string =>
-  ch === "&" ? "&amp;" : ch === "<" ? "&lt;" : ch === ">" ? "&gt;" : ch === '"' ? "&quot;" : "&#39;";
+  ch === "&"
+    ? "&amp;"
+    : ch === "<"
+      ? "&lt;"
+      : ch === ">"
+        ? "&gt;"
+        : ch === '"'
+          ? "&quot;"
+          : "&#39;";
 
 /**
  * @category utils
@@ -24,11 +32,15 @@ export const escapeHtml = (text: string): string =>
 
 /** Keywords that name values or types rather than structure. */
 const builtins: ReadonlySet<string> = new Set(
-  "any bigint boolean false never null number object string symbol this true undefined unknown void".split(" "),
+  "any bigint boolean false never null number object string symbol this true undefined unknown void".split(
+    " ",
+  ),
 );
 
 /** Keywords after which an identifier is being declared. */
-const declarers: ReadonlySet<string> = new Set("class const enum function interface let namespace type var".split(" "));
+const declarers: ReadonlySet<string> = new Set(
+  "class const enum function interface let namespace type var".split(" "),
+);
 
 /**
  * How a token is shown: a CSS class (`tok-…`) or none.
@@ -49,9 +61,15 @@ export type Style =
   | "punctuation";
 
 const isSignificant = (token: Token): boolean =>
-  token.kind !== "whitespace" && token.kind !== "newline" && token.kind !== "comment";
+  token.kind !== "whitespace" &&
+  token.kind !== "newline" &&
+  token.kind !== "comment";
 
-const styleOf = (token: Token, previous: Token | undefined, next: Token | undefined): O.Option<Style> => {
+const styleOf = (
+  token: Token,
+  previous: Token | undefined,
+  next: Token | undefined,
+): O.Option<Style> => {
   switch (token.kind) {
     case "keyword":
       return O.some(builtins.has(token.text) ? "builtin" : "keyword");
@@ -67,7 +85,8 @@ const styleOf = (token: Token, previous: Token | undefined, next: Token | undefi
     case "punctuation":
       return O.some("punctuation");
     case "identifier":
-      if (previous?.kind === "keyword" && declarers.has(previous.text)) return O.some("declaration");
+      if (previous?.kind === "keyword" && declarers.has(previous.text))
+        return O.some("declaration");
       if (next?.text === ".") return O.none; // a namespace: `O.Option`, `M.some`
       if (/^[A-Z]/.test(token.text)) return O.some("type");
       if (next?.text === "(") return O.some("function");
@@ -95,11 +114,19 @@ export interface HighlightOptions {
  * @category utils
  * @since 0.1.0
  */
-export const highlight = (source: string, options: HighlightOptions = {}): string => {
+export const highlight = (
+  source: string,
+  options: HighlightOptions = {},
+): string => {
   const tokens = [...tokenize(source)];
-  const significant = tokens.map((token, i) => ({ token, i })).filter(({ token }) => isSignificant(token));
+  const significant = tokens
+    .map((token, i) => ({ token, i }))
+    .filter(({ token }) => isSignificant(token));
   const neighbours = new Map(
-    significant.map(({ i }, k) => [i, { previous: significant[k - 1]?.token, next: significant[k + 1]?.token }]),
+    significant.map(({ i }, k) => [
+      i,
+      { previous: significant[k - 1]?.token, next: significant[k + 1]?.token },
+    ]),
   );
   return tokens
     .map((token, i) => {

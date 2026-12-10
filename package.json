@@ -23,6 +23,10 @@
   "scripts": {
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
     "compile": "tsc -p tsconfig.json",
+    "format": "prettier . --check",
+    "lint": "eslint .",
+    "check:package": "publint --strict && attw --pack . --profile esm-only && node scripts/check-package.mjs",
+    "release": "npm run test && npm run lint && npm run build && release-it",
     "test": "vitest run --project unit --project properties",
     "test:unit": "vitest run --project unit",
     "test:props": "vitest run --project properties",
@@ -33,6 +37,10 @@
     "bench": "vitest bench --run --project 'bench (bench)' --reporter verbose",
     "profile": "node bench/profile.ts"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@github.com/velocityzen/fp-ts-docs.git"
+  },
   "keywords": [
     "documentation",
     "typescript",
@@ -40,7 +48,12 @@
     "fp-ts",
     "jsdoc"
   ],
+  "author": "Alexey Novikov <v@2dubs.com>",
   "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/velocityzen/fp-ts-docs/issues"
+  },
+  "homepage": "https://github.com/velocityzen/fp-ts-docs#readme",
   "dependencies": {
     "fp-ts": "^2.16.11",
     "fp-ts-iterators": "^0.6.5",
@@ -48,8 +61,15 @@
     "typescript": "^6.0.3"
   },
   "devDependencies": {
+    "@arethetypeswrong/cli": "0.18.5",
+    "@eslint/js": "^10.0.1",
     "@hegeldev/hegel": "0.6.5",
     "@types/node": "^24.0.0",
+    "eslint": "^10.16.0",
+    "prettier": "^3.10.2",
+    "publint": "0.3.25",
+    "release-it": "^21.2.0",
+    "typescript-eslint": "^8.75.0",
     "vitest": "^5.1.2"
   }
 }

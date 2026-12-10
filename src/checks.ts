@@ -33,12 +33,16 @@ export interface Subject {
  * @category model
  * @since 0.1.0
  */
-export type Rule = (config: Config) => (subject: Subject) => ReadonlyArray<string>;
+export type Rule = (
+  config: Config,
+) => (subject: Subject) => ReadonlyArray<string>;
 
-const where = (s: Subject): string => (s.kind === "module" ? s.module.file : `${s.module.file}#${s.name}`);
+const where = (s: Subject): string =>
+  s.kind === "module" ? s.module.file : `${s.module.file}#${s.name}`;
 
 const undocumented = (s: Subject): boolean =>
-  O.isNone(s.documentable.comment) && (s.kind === "module" || s.kind === "export");
+  O.isNone(s.documentable.comment) &&
+  (s.kind === "module" || s.kind === "export");
 
 /**
  * A module needs a doc comment when versions or descriptions are enforced.
@@ -47,7 +51,9 @@ const undocumented = (s: Subject): boolean =>
  * @since 0.1.0
  */
 export const moduleDocumentation: Rule = (config) => (s) =>
-  s.kind === "module" && O.isNone(s.documentable.comment) && (config.enforceVersion || config.enforceDescriptions)
+  s.kind === "module" &&
+  O.isNone(s.documentable.comment) &&
+  (config.enforceVersion || config.enforceDescriptions)
     ? [`Missing documentation in ${s.module.file} module`]
     : [];
 
@@ -78,11 +84,7 @@ export const since: Rule = (config) => (s) =>
  * @since 0.1.0
  */
 export const category: Rule = () => (s) =>
-  pipe(
-    s.documentable.comment,
-    O.chain(getTag("category")),
-    O.exists(O.isNone),
-  )
+  pipe(s.documentable.comment, O.chain(getTag("category")), O.exists(O.isNone))
     ? [`Missing @category value in ${where(s)} documentation`]
     : [];
 
@@ -91,7 +93,9 @@ export const category: Rule = () => (s) =>
  * @since 0.1.0
  */
 export const description: Rule = (config) => (s) =>
-  config.enforceDescriptions && !undocumented(s) && O.isNone(s.documentable.description)
+  config.enforceDescriptions &&
+  !undocumented(s) &&
+  O.isNone(s.documentable.description)
     ? [`Missing description in ${where(s)} documentation`]
     : [];
 
@@ -102,7 +106,10 @@ export const description: Rule = (config) => (s) =>
  * @since 0.1.0
  */
 export const examples: Rule = (config) => (s) =>
-  config.enforceExamples && s.kind !== "module" && !undocumented(s) && s.documentable.examples.length === 0
+  config.enforceExamples &&
+  s.kind !== "module" &&
+  !undocumented(s) &&
+  s.documentable.examples.length === 0
     ? [`Missing examples in ${where(s)} documentation`]
     : [];
 
@@ -132,10 +139,20 @@ export const subjects = (module: M.Module): ReadonlyArray<Subject> => [
   ...pipe(
     M.printables(module),
     RA.flatMap((p): ReadonlyArray<Subject> => [
-      { module, documentable: p, name: p.name, kind: p._tag === "Export" ? "export" : "declaration" },
+      {
+        module,
+        documentable: p,
+        name: p.name,
+        kind: p._tag === "Export" ? "export" : "declaration",
+      },
       ...(p._tag === "Class"
         ? [...p.staticMethods, ...p.methods, ...p.properties].map(
-            (member): Subject => ({ module, documentable: member, name: `${p.name}.${member.name}`, kind: "member" }),
+            (member): Subject => ({
+              module,
+              documentable: member,
+              name: `${p.name}.${member.name}`,
+              kind: "member",
+            }),
           )
         : []),
     ]),
@@ -150,12 +167,19 @@ export const subjects = (module: M.Module): ReadonlyArray<Subject> => [
  */
 export const check =
   (config: Config, ruleset: ReadonlyArray<Rule> = rules) =>
-  (modules: ReadonlyArray<M.Module>): E.Either<RNEA.ReadonlyNonEmptyArray<string>, ReadonlyArray<M.Module>> => {
+  (
+    modules: ReadonlyArray<M.Module>,
+  ): E.Either<RNEA.ReadonlyNonEmptyArray<string>, ReadonlyArray<M.Module>> => {
     const applied = ruleset.map((rule) => rule(config));
     return pipe(
       modules,
       RA.flatMap(subjects),
-      RA.flatMap((subject) => pipe(applied, RA.flatMap((rule) => rule(subject)))),
+      RA.flatMap((subject) =>
+        pipe(
+          applied,
+          RA.flatMap((rule) => rule(subject)),
+        ),
+      ),
       RNEA.fromReadonlyArray,
       O.match(
         () => E.right(modules),

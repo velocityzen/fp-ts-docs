@@ -21,7 +21,11 @@ import * as Outline from "./outline.ts";
  */
 export const SCHEMA_VERSION = 1;
 
-const isOption = (value: unknown): value is { readonly _tag: "None" } | { readonly _tag: "Some"; readonly value: unknown } =>
+const isOption = (
+  value: unknown,
+): value is
+  | { readonly _tag: "None" }
+  | { readonly _tag: "Some"; readonly value: unknown } =>
   typeof value === "object" &&
   value !== null &&
   "_tag" in value &&
@@ -34,11 +38,18 @@ const replacer = (_key: string, value: unknown): unknown =>
  * @category printers
  * @since 0.1.0
  */
-export const printJson = (config: Config, modules: ReadonlyArray<M.Module>): string =>
+export const printJson = (
+  config: Config,
+  modules: ReadonlyArray<M.Module>,
+): string =>
   `${JSON.stringify(
     {
       schemaVersion: SCHEMA_VERSION,
-      project: { name: config.projectName, homepage: config.projectHomepage, sourceUrl: config.sourceUrl },
+      project: {
+        name: config.projectName,
+        homepage: config.projectHomepage,
+        sourceUrl: config.sourceUrl,
+      },
       modules: Outline.navigation(modules).map(({ module }) => module),
     },
     replacer,
@@ -54,6 +65,12 @@ export const renderer: Renderer = {
   render: (modules) =>
     RTE.asks(({ config, cwd }: Environment) => ({
       clean: [],
-      files: [File(NodePath.resolve(cwd, config.outDir, "api.json"), printJson(config, modules), true)],
+      files: [
+        File(
+          NodePath.resolve(cwd, config.outDir, "api.json"),
+          printJson(config, modules),
+          true,
+        ),
+      ],
     })),
 };

@@ -1,0 +1,5 @@
+dist/
+coverage/
+# inputs and expected outputs whose exact text the tests compare
+tests/fixtures/
+tests/__snapshots__/

@@ -55,5 +55,7 @@ export interface Rendered {
  */
 export interface Renderer {
   readonly name: string;
-  readonly render: (modules: ReadonlyArray<Module>) => RTE.ReaderTaskEither<Environment, string, Rendered>;
+  readonly render: (
+    modules: ReadonlyArray<Module>,
+  ) => RTE.ReaderTaskEither<Environment, string, Rendered>;
 }

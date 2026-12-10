@@ -6,7 +6,11 @@ import { left, right } from "./support.ts";
 const pkg = right(
   Config.decodePackageJson({
     name: "lib",
-    repository: { type: "git", url: "git+https://github.com/acme/mono.git", directory: "packages/lib" },
+    repository: {
+      type: "git",
+      url: "git+https://github.com/acme/mono.git",
+      directory: "packages/lib",
+    },
   }),
 );
 
@@ -34,7 +38,9 @@ describe("decode", () => {
   });
 
   test("explains what is wrong", () => {
-    const error = left(Config.decode({ srcDir: 1, outputs: ["pdf"], printWidth: 10 }));
+    const error = left(
+      Config.decode({ srcDir: 1, outputs: ["pdf"], printWidth: 10 }),
+    );
     expect(error).toContain("srcDir");
     expect(error).toContain("pdf");
     expect(error).toContain("an integer of at least 40");
@@ -43,22 +49,30 @@ describe("decode", () => {
   test("an example timeout is a whole number of milliseconds a Node timer can wait", () => {
     // Node throws on a fraction and cuts a longer delay to 1 ms.
     for (const exampleTimeout of [0, -1, 0.5, 2_147_483_648, 1e10]) {
-      expect(left(Config.decode({ exampleTimeout }))).toContain("a whole number of milliseconds from 1 to 2147483647");
+      expect(left(Config.decode({ exampleTimeout }))).toContain(
+        "a whole number of milliseconds from 1 to 2147483647",
+      );
     }
     for (const exampleTimeout of [1, 30_000, 2_147_483_647]) {
-      expect(right(Config.decode({ exampleTimeout }))).toEqual({ exampleTimeout });
+      expect(right(Config.decode({ exampleTimeout }))).toEqual({
+        exampleTimeout,
+      });
     }
   });
 });
 
 test("unknownKeys lists the keys it does not know", () => {
-  expect(Config.unknownKeys({ srcDir: "src", srcdir: "x", theme: "t" })).toEqual(["srcdir"]);
+  expect(
+    Config.unknownKeys({ srcDir: "src", srcdir: "x", theme: "t" }),
+  ).toEqual(["srcdir"]);
   expect(Config.unknownKeys([1])).toEqual([]);
 });
 
 describe("package.json", () => {
   test("needs a name", () => {
-    expect(left(Config.decodePackageJson({ version: "1.0.0" }))).toContain("Unable to decode package.json");
+    expect(left(Config.decodePackageJson({ version: "1.0.0" }))).toContain(
+      "Unable to decode package.json",
+    );
   });
 
   test("repository URLs in every usual form", () => {
@@ -76,7 +90,9 @@ describe("package.json", () => {
   });
 
   test("the source URL follows the repository's directory", () => {
-    expect(Config.defaultSourceUrl(pkg)).toEqual(O.some("https://github.com/acme/mono/blob/HEAD/packages/lib/"));
+    expect(Config.defaultSourceUrl(pkg)).toEqual(
+      O.some("https://github.com/acme/mono/blob/HEAD/packages/lib/"),
+    );
   });
 });
 
@@ -99,9 +115,14 @@ describe("resolve", () => {
   });
 
   test("the file wins, outputs are listed once and a source URL ends with a slash", () => {
-    const config = Config.resolve(defaults, { outputs: ["json", "json"], sourceUrl: "https://example.com/src" });
+    const config = Config.resolve(defaults, {
+      outputs: ["json", "json"],
+      sourceUrl: "https://example.com/src",
+    });
     expect(config.outputs).toEqual(["json"]);
     expect(config.sourceUrl).toEqual(O.some("https://example.com/src/"));
-    expect(Config.resolve(defaults, { sourceUrl: false }).sourceUrl).toEqual(O.none);
+    expect(Config.resolve(defaults, { sourceUrl: false }).sourceUrl).toEqual(
+      O.none,
+    );
   });
 });

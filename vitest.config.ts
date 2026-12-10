@@ -31,7 +31,8 @@ export default defineConfig({
           name: "fuzz",
           include: ["tests/fuzz/**/*.test.ts"],
           setupFiles: ["tests/fuzz/setup.ts"],
-          testTimeout: process.env["FUZZ_CASES"] === undefined ? 300_000 : 86_400_000,
+          testTimeout:
+            process.env["FUZZ_CASES"] === undefined ? 300_000 : 86_400_000,
         },
       },
       {

@@ -52,11 +52,14 @@ const root = NodePath.resolve(import.meta.dirname, "..");
 /** Where a frame's code lives: a file of this project, a package, Node, or the engine. */
 const area = (frame: CallFrame): string => {
   const { url, functionName } = frame;
-  if (url === "") return functionName.startsWith("(") ? functionName : "(native)";
+  if (url === "")
+    return functionName.startsWith("(") ? functionName : "(native)";
   if (url.startsWith("node:")) return "node";
-  const path = url.startsWith("file://") ? decodeURIComponent(new URL(url).pathname) : url;
+  const path = url.startsWith("file://")
+    ? decodeURIComponent(new URL(url).pathname)
+    : url;
   const pkg = /node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(path);
-  if (pkg !== null) return pkg[1] as string;
+  if (pkg !== null) return pkg[1] ?? path;
   if (path.startsWith(root)) return NodePath.relative(root, path);
   return "(other)";
 };
@@ -68,7 +71,8 @@ const label = (frame: CallFrame): string => {
 };
 
 /** The profiler's own work: talking to the inspector, which is not part of a run. */
-const isProfiler = (frame: CallFrame): boolean => frame.url.startsWith("node:inspector");
+const isProfiler = (frame: CallFrame): boolean =>
+  frame.url.startsWith("node:inspector");
 
 /**
  * Self time per key, and inclusive time: each sample counts once for every
@@ -77,10 +81,18 @@ const isProfiler = (frame: CallFrame): boolean => frame.url.startsWith("node:ins
 const summarize = (profile: Profile, key: (frame: CallFrame) => string) => {
   const byId = new Map(profile.nodes.map((node) => [node.id, node]));
   const parent = new Map<number, number>();
-  for (const node of profile.nodes) for (const child of node.children ?? []) parent.set(child, node.id);
+  for (const node of profile.nodes)
+    for (const child of node.children ?? []) parent.set(child, node.id);
   const stack = (id: number): ReadonlyArray<CallFrame> => {
     const frames: Array<CallFrame> = [];
-    for (let at: number | undefined = id; at !== undefined; at = parent.get(at)) frames.push((byId.get(at) as ProfileNode).callFrame);
+    for (
+      let at: number | undefined = id;
+      at !== undefined;
+      at = parent.get(at)
+    ) {
+      const node = byId.get(at);
+      if (node !== undefined) frames.push(node.callFrame);
+    }
     return frames;
   };
   const self = new Map<string, number>();
@@ -88,27 +100,39 @@ const summarize = (profile: Profile, key: (frame: CallFrame) => string) => {
   let whole = 0;
   profile.samples.forEach((id, i) => {
     const frames = stack(id);
-    if (frames.some(isProfiler)) return;
+    const leaf = frames[0];
+    if (leaf === undefined || frames.some(isProfiler)) return;
     const delta = profile.timeDeltas[i] ?? 0;
     whole += delta;
-    const leafKey = key(frames[0] as CallFrame);
+    const leafKey = key(leaf);
     self.set(leafKey, (self.get(leafKey) ?? 0) + delta);
-    for (const k of new Set(frames.map(key))) total.set(k, (total.get(k) ?? 0) + delta);
+    for (const k of new Set(frames.map(key)))
+      total.set(k, (total.get(k) ?? 0) + delta);
   });
   return { self, total, whole };
 };
 
 /** Times are per run: the profile covers several. */
-const ms = (microseconds: number): string => `${(microseconds / 1000 / Number(values.runs)).toFixed(1).padStart(7)} ms`;
-const share = (part: number, whole: number): string => `${((100 * part) / whole).toFixed(1).padStart(5)}%`;
+const ms = (microseconds: number): string =>
+  `${(microseconds / 1000 / Number(values.runs)).toFixed(1).padStart(7)} ms`;
+const share = (part: number, whole: number): string =>
+  `${((100 * part) / whole).toFixed(1).padStart(5)}%`;
 
-const table = (title: string, entries: Map<string, number>, whole: number, limit: number, filter = (_: string) => true) => {
+const table = (
+  title: string,
+  entries: Map<string, number>,
+  whole: number,
+  limit: number,
+  filter = (_: string) => true,
+) => {
   console.log(`\n${title}`);
   [...entries]
     .filter(([key]) => filter(key))
     .sort((a, b) => b[1] - a[1])
     .slice(0, limit)
-    .forEach(([key, time]) => console.log(`${ms(time)} ${share(time, whole)}  ${key}`));
+    .forEach(([key, time]) => {
+      console.log(`${ms(time)} ${share(time, whole)}  ${key}`);
+    });
 };
 
 const library = writeLibrary({
@@ -120,9 +144,16 @@ const library = writeLibrary({
 const previousDirectory = process.cwd();
 process.chdir(library);
 try {
-  const capabilities = { cwd: library, fileSystem: nodeFileSystem, logger: silent };
+  const capabilities = {
+    cwd: library,
+    fileSystem: nodeFileSystem,
+    logger: silent,
+  };
   const generate = Docs.generate({
-    overrides: { outputs: ["html", "markdown", "json"], runExamples: Number(values.examples) > 0 },
+    overrides: {
+      outputs: ["html", "markdown", "json"],
+      runExamples: Number(values.examples) > 0,
+    },
   });
   // One run to warm up: the profile is of a run as the JIT leaves it.
   await run(generate(capabilities));
@@ -133,12 +164,18 @@ try {
   await session.post("Profiler.setSamplingInterval", { interval: 100 });
   await session.post("Profiler.start");
   const start = performance.now();
-  for (let i = 0; i < Number(values.runs); i++) await run(generate(capabilities));
+  for (let i = 0; i < Number(values.runs); i++)
+    await run(generate(capabilities));
   const elapsed = performance.now() - start;
-  const { profile } = (await session.post("Profiler.stop")) as unknown as { profile: Profile };
+  const { profile } = (await session.post("Profiler.stop")) as unknown as {
+    profile: Profile;
+  };
   session.disconnect();
 
-  const file = NodePath.join(os.tmpdir(), `fp-ts-docs-${Date.now()}.cpuprofile`);
+  const file = NodePath.join(
+    os.tmpdir(),
+    `fp-ts-docs-${Date.now()}.cpuprofile`,
+  );
   fs.writeFileSync(file, JSON.stringify(profile));
 
   const top = Number(values.top);
@@ -147,14 +184,21 @@ try {
   );
   console.log(`Profile: ${file} (open it in Chrome DevTools, Performance)`);
   console.log("Times are per run.");
-  if (Number(values.examples) > 0) console.log("Examples run in worker threads: their time is in the total, not in the tables.");
+  if (Number(values.examples) > 0)
+    console.log(
+      "Examples run in worker threads: their time is in the total, not in the tables.",
+    );
 
   const areas = summarize(profile, area);
   table("Self time by area", areas.self, areas.whole, top);
   const functions = summarize(profile, label);
   table("Self time by function", functions.self, functions.whole, top);
-  table("Time in this project's functions and what they call", functions.total, functions.whole, top, (key) =>
-    /\ssrc\//.test(key),
+  table(
+    "Time in this project's functions and what they call",
+    functions.total,
+    functions.whole,
+    top,
+    (key) => /\ssrc\//.test(key),
   );
 } finally {
   process.chdir(previousDirectory);

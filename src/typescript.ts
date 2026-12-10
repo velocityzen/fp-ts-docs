@@ -39,8 +39,9 @@ const host: ts.FormatDiagnosticsHost = {
  * @category utils
  * @since 0.1.0
  */
-export const formatDiagnostics = (diagnostics: ReadonlyArray<ts.Diagnostic>): string =>
-  ts.formatDiagnostics(diagnostics, host).trimEnd();
+export const formatDiagnostics = (
+  diagnostics: ReadonlyArray<ts.Diagnostic>,
+): string => ts.formatDiagnostics(diagnostics, host).trimEnd();
 
 // Settings that make sense for a build but not for reading or checking docs.
 const buildOnlyOptions = [
@@ -76,16 +77,27 @@ export const compilerOptions = (
   const path = NodePath.resolve(cwd, tsconfig);
   const base: E.Either<string, ts.CompilerOptions> = ts.sys.fileExists(path)
     ? pipe(
-        ts.readConfigFile(path, ts.sys.readFile),
-        ({ config, error }) => (error !== undefined ? E.left(formatDiagnostics([error])) : E.right(config)),
+        ts.readConfigFile(path, (file) => ts.sys.readFile(file)),
+        ({ config, error }) =>
+          error !== undefined
+            ? E.left(formatDiagnostics([error]))
+            : E.right(config),
         E.chain((config) => {
-          const parsed = ts.parseJsonConfigFileContent(config, ts.sys, NodePath.dirname(path), undefined, path);
+          const parsed = ts.parseJsonConfigFileContent(
+            config,
+            ts.sys,
+            NodePath.dirname(path),
+            undefined,
+            path,
+          );
           const errors = parsed.errors.filter((d) => d.code !== 18003); // "No inputs were found" is fine here
-          return errors.length > 0 ? E.left(formatDiagnostics(errors)) : E.right(parsed.options);
+          return errors.length > 0
+            ? E.left(formatDiagnostics(errors))
+            : E.right(parsed.options);
         }),
         E.map((options) => {
           const copy: ts.CompilerOptions = { ...options };
-          for (const key of buildOnlyOptions) delete copy[key];
+          for (const key of buildOnlyOptions) Reflect.deleteProperty(copy, key);
           return copy;
         }),
       )
@@ -101,9 +113,14 @@ export const compilerOptions = (
   );
 };
 
-const convert = (cwd: string, json: Readonly<Record<string, unknown>>): E.Either<string, ts.CompilerOptions> => {
+const convert = (
+  cwd: string,
+  json: Readonly<Record<string, unknown>>,
+): E.Either<string, ts.CompilerOptions> => {
   const { options, errors } = ts.convertCompilerOptionsFromJson(json, cwd);
-  return errors.length > 0 ? E.left(formatDiagnostics(errors)) : E.right(options);
+  return errors.length > 0
+    ? E.left(formatDiagnostics(errors))
+    : E.right(options);
 };
 
 /**
@@ -136,7 +153,13 @@ const sharingKey = (
   options: ts.CompilerOptions,
 ): string => {
   const { languageVersion, impliedNodeFormat, jsDocParsingMode } =
-    typeof settings === "object" ? settings : { languageVersion: settings, impliedNodeFormat: undefined, jsDocParsingMode: undefined };
+    typeof settings === "object"
+      ? settings
+      : {
+          languageVersion: settings,
+          impliedNodeFormat: undefined,
+          jsDocParsingMode: undefined,
+        };
   return [
     fileName,
     languageVersion,
@@ -149,17 +172,35 @@ const sharingKey = (
 };
 
 /** A host that takes declaration files from `shared`, and adds the ones it parses. */
-const sharing = (host: ts.CompilerHost, options: ts.CompilerOptions, shared: SourceFiles | undefined): ts.CompilerHost =>
+const sharing = (
+  host: ts.CompilerHost,
+  options: ts.CompilerOptions,
+  shared: SourceFiles | undefined,
+): ts.CompilerHost =>
   shared === undefined
     ? host
     : {
         ...host,
-        getSourceFile: (fileName, settings, onError, shouldCreateNewSourceFile) => {
+        getSourceFile: (
+          fileName,
+          settings,
+          onError,
+          shouldCreateNewSourceFile,
+        ) => {
           const key = sharingKey(fileName, settings, options);
-          const existing = shouldCreateNewSourceFile === true ? undefined : shared.byKey.get(key);
+          const existing =
+            shouldCreateNewSourceFile === true
+              ? undefined
+              : shared.byKey.get(key);
           if (existing !== undefined) return existing;
-          const sourceFile = host.getSourceFile(fileName, settings, onError, shouldCreateNewSourceFile);
-          if (sourceFile?.isDeclarationFile === true) shared.byKey.set(key, sourceFile);
+          const sourceFile = host.getSourceFile(
+            fileName,
+            settings,
+            onError,
+            shouldCreateNewSourceFile,
+          );
+          if (sourceFile?.isDeclarationFile === true)
+            shared.byKey.set(key, sourceFile);
           return sourceFile;
         },
       };
@@ -175,8 +216,16 @@ export const createProject = (
   shared?: SourceFiles,
 ): Project => {
   const programOptions = { ...options, noEmit: true };
-  const host = sharing(compilerHost ?? ts.createCompilerHost(programOptions), programOptions, shared);
-  const program = ts.createProgram({ rootNames, options: programOptions, host });
+  const host = sharing(
+    compilerHost ?? ts.createCompilerHost(programOptions),
+    programOptions,
+    shared,
+  );
+  const program = ts.createProgram({
+    rootNames,
+    options: programOptions,
+    host,
+  });
   return { program, checker: program.getTypeChecker() };
 };
 
@@ -213,8 +262,15 @@ const problem = (diagnostic: ts.Diagnostic): Problem => {
   if (diagnostic.file === undefined || diagnostic.start === undefined) {
     return { file: O.none, line: 0, column: 0, message };
   }
-  const { line, character } = diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start);
-  return { file: O.some(toPosix(diagnostic.file.fileName)), line, column: character, message };
+  const { line, character } = diagnostic.file.getLineAndCharacterOfPosition(
+    diagnostic.start,
+  );
+  return {
+    file: O.some(toPosix(diagnostic.file.fileName)),
+    line,
+    column: character,
+    message,
+  };
 };
 
 /**
@@ -230,8 +286,13 @@ export const emitProgram = (
   options: ts.CompilerOptions,
   virtual: ReadonlyMap<string, string>,
   shared?: SourceFiles,
-): { readonly problems: ReadonlyArray<Problem>; readonly outputs: ReadonlyArray<Output> } => {
-  const files = new Map([...virtual].map(([path, text]) => [toPosix(path), text] as const));
+): {
+  readonly problems: ReadonlyArray<Problem>;
+  readonly outputs: ReadonlyArray<Output>;
+} => {
+  const files = new Map(
+    [...virtual].map(([path, text]) => [toPosix(path), text] as const),
+  );
   const base = sharing(ts.createCompilerHost(options), options, shared);
   const host: ts.CompilerHost = {
     ...base,
@@ -241,15 +302,31 @@ export const emitProgram = (
         ? base.getSourceFile(fileName, languageVersion, ...rest)
         : ts.createSourceFile(fileName, text, languageVersion, true);
     },
-    fileExists: (fileName) => files.has(toPosix(fileName)) || base.fileExists(fileName),
-    readFile: (fileName) => files.get(toPosix(fileName)) ?? base.readFile(fileName),
+    fileExists: (fileName) =>
+      files.has(toPosix(fileName)) || base.fileExists(fileName),
+    readFile: (fileName) =>
+      files.get(toPosix(fileName)) ?? base.readFile(fileName),
   };
-  const program = ts.createProgram({ rootNames: [...files.keys()], options, host });
-  const outputs: Array<Output> = [];
-  const emitted = program.emit(undefined, (fileName, text, _bom, _onError, sources) => {
-    outputs.push({ fileName, text, sources: (sources ?? []).map((source) => toPosix(source.fileName)) });
+  const program = ts.createProgram({
+    rootNames: [...files.keys()],
+    options,
+    host,
   });
-  const problems = [...ts.getPreEmitDiagnostics(program), ...emitted.diagnostics]
+  const outputs: Array<Output> = [];
+  const emitted = program.emit(
+    undefined,
+    (fileName, text, _bom, _onError, sources) => {
+      outputs.push({
+        fileName,
+        text,
+        sources: (sources ?? []).map((source) => toPosix(source.fileName)),
+      });
+    },
+  );
+  const problems = [
+    ...ts.getPreEmitDiagnostics(program),
+    ...emitted.diagnostics,
+  ]
     .filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error)
     .map(problem);
   return { problems, outputs };
@@ -271,7 +348,7 @@ export const nodeText = (node: ts.Node, end?: number): string => {
   const sourceFile = node.getSourceFile();
   const start = node.getStart(sourceFile);
   const text = sourceFile.text.slice(start, end ?? node.getEnd());
-  const column = start - sourceFile.getLineStarts()[sourceFile.getLineAndCharacterOfPosition(start).line]!;
+  const column = sourceFile.getLineAndCharacterOfPosition(start).character;
   if (column === 0) return text;
   const indent = new RegExp(`^[ \\t]{0,${column}}`);
   return text
@@ -284,10 +361,20 @@ export const nodeText = (node: ts.Node, end?: number): string => {
  * @category utils
  * @since 0.1.0
  */
-export const location = (node: ts.Node, cwd: string): { readonly file: string; readonly line: number } => {
+export const location = (
+  node: ts.Node,
+  cwd: string,
+): { readonly file: string; readonly line: number } => {
   const sourceFile = node.getSourceFile();
-  const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
-  return { file: NodePath.relative(cwd, sourceFile.fileName).split(NodePath.sep).join("/"), line: line + 1 };
+  const { line } = sourceFile.getLineAndCharacterOfPosition(
+    node.getStart(sourceFile),
+  );
+  return {
+    file: NodePath.relative(cwd, sourceFile.fileName)
+      .split(NodePath.sep)
+      .join("/"),
+    line: line + 1,
+  };
 };
 
 /**
@@ -304,7 +391,8 @@ export const leadingComments = (node: ts.Node): ReadonlyArray<string> => {
   );
 };
 
-const isDocComment = (comment: string): boolean => comment.startsWith("/**") && comment !== "/**/";
+const isDocComment = (comment: string): boolean =>
+  comment.startsWith("/**") && comment !== "/**/";
 
 /**
  * The doc comment of a declaration: the last `/** *\/` before it, as ts-morph's
@@ -331,7 +419,7 @@ export const firstDocComment = (node: ts.Node): O.Option<string> =>
 // -------------------------------------------------------------------------------------
 
 /** ts-morph's default flags, which docs-ts printed types with. */
-const typeFormatFlags =
+const typeFormatFlags: ts.TypeFormatFlags =
   ts.TypeFormatFlags.UseTypeOfFunction |
   ts.TypeFormatFlags.NoTruncation |
   ts.TypeFormatFlags.UseFullyQualifiedType |
@@ -343,7 +431,8 @@ const typeFormatFlags =
  * @category utils
  * @since 0.1.0
  */
-export const stripImportTypes = (s: string): string => s.replace(/import\("((?!").)*"\)./g, "");
+export const stripImportTypes = (s: string): string =>
+  s.replace(/import\("((?!").)*"\)./g, "");
 
 /**
  * The printed type of a node, as seen from the node.
@@ -352,7 +441,13 @@ export const stripImportTypes = (s: string): string => s.replace(/import\("((?!"
  * @since 0.1.0
  */
 export const typeText = (checker: ts.TypeChecker, node: ts.Node): string =>
-  stripImportTypes(checker.typeToString(checker.getTypeAtLocation(node), node, typeFormatFlags));
+  stripImportTypes(
+    checker.typeToString(
+      checker.getTypeAtLocation(node),
+      node,
+      typeFormatFlags,
+    ),
+  );
 
 /**
  * The inferred return type of a function or method written without one.
@@ -362,13 +457,22 @@ export const typeText = (checker: ts.TypeChecker, node: ts.Node): string =>
  * @category utils
  * @since 0.1.0
  */
-export const inferredReturnType = (checker: ts.TypeChecker, node: ts.SignatureDeclaration): O.Option<string> =>
+export const inferredReturnType = (
+  checker: ts.TypeChecker,
+  node: ts.SignatureDeclaration,
+): O.Option<string> =>
   node.type !== undefined || ts.isConstructorDeclaration(node)
     ? O.none
     : pipe(
         O.fromNullable(checker.getSignatureFromDeclaration(node)),
         O.map((signature) =>
-          stripImportTypes(checker.typeToString(checker.getReturnTypeOfSignature(signature), node, typeFormatFlags)),
+          stripImportTypes(
+            checker.typeToString(
+              checker.getReturnTypeOfSignature(signature),
+              node,
+              typeFormatFlags,
+            ),
+          ),
         ),
       );
 
@@ -377,13 +481,15 @@ export const inferredReturnType = (checker: ts.TypeChecker, node: ts.SignatureDe
  * @since 0.1.0
  */
 export const hasModifier = (node: ts.Node, kind: ts.SyntaxKind): boolean =>
-  ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((m) => m.kind === kind);
+  ts.canHaveModifiers(node) &&
+  (ts.getModifiers(node) ?? []).some((m) => m.kind === kind);
 
 /**
  * @category utils
  * @since 0.1.0
  */
-export const isExported = (node: ts.Node): boolean => hasModifier(node, ts.SyntaxKind.ExportKeyword);
+export const isExported = (node: ts.Node): boolean =>
+  hasModifier(node, ts.SyntaxKind.ExportKeyword);
 
 /**
  * The source file a module specifier points to, when the program has it.
@@ -391,9 +497,14 @@ export const isExported = (node: ts.Node): boolean => hasModifier(node, ts.Synta
  * @category utils
  * @since 0.1.0
  */
-export const resolvedModule = (checker: ts.TypeChecker, specifier: ts.Expression): O.Option<ts.SourceFile> =>
+export const resolvedModule = (
+  checker: ts.TypeChecker,
+  specifier: ts.Expression,
+): O.Option<ts.SourceFile> =>
   pipe(
     O.fromNullable(checker.getSymbolAtLocation(specifier)),
-    O.chain((symbol) => O.fromNullable(symbol.valueDeclaration ?? symbol.declarations?.[0])),
+    O.chain((symbol) =>
+      O.fromNullable(symbol.valueDeclaration ?? symbol.declarations?.[0]),
+    ),
     O.filter(ts.isSourceFile),
   );

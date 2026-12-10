@@ -14,7 +14,13 @@ import * as RA from "fp-ts/lib/ReadonlyArray.js";
 import * as RE from "fp-ts/lib/ReaderEither.js";
 import * as RNEA from "fp-ts/lib/ReadonlyNonEmptyArray.js";
 import { flow, pipe } from "fp-ts/lib/function.js";
-import { type Comment, getTag, getTagValues, hasTag, parseComment } from "./comment.ts";
+import {
+  type Comment,
+  getTag,
+  getTagValues,
+  hasTag,
+  parseComment,
+} from "./comment.ts";
 import * as M from "./model.ts";
 import {
   type Project,
@@ -54,15 +60,20 @@ export type Errors = RNEA.ReadonlyNonEmptyArray<string>;
  */
 export interface Parser<A> extends RE.ReaderEither<ParserEnv, Errors, A> {}
 
-const Applicative = RE.getApplicativeReaderValidation(RNEA.getSemigroup<string>());
+const Applicative = RE.getApplicativeReaderValidation(
+  RNEA.getSemigroup<string>(),
+);
 const traverse = RA.traverse(Applicative);
 const sequenceS = Ap.sequenceS(Applicative);
 
-const fail = <A = never>(message: string): Parser<A> => RE.left(RNEA.of(message));
+const fail = <A = never>(message: string): Parser<A> =>
+  RE.left(RNEA.of(message));
 
 /** The source file's path, relative to the project root. */
 const filePath = (env: ParserEnv): string =>
-  NodePath.relative(env.cwd, env.sourceFile.fileName).split(NodePath.sep).join("/");
+  NodePath.relative(env.cwd, env.sourceFile.fileName)
+    .split(NodePath.sep)
+    .join("/");
 
 // -------------------------------------------------------------------------------------
 // comments
@@ -75,7 +86,8 @@ const emptyComment: Comment = { description: O.none, tags: [] };
  * has neither `@internal` nor `@ignore` needs no parse: documented
  * declarations are parsed once, in `documentable`.
  */
-const mayHideTag = (text: string): boolean => text.includes("@internal") || text.includes("@ignore");
+const mayHideTag = (text: string): boolean =>
+  text.includes("@internal") || text.includes("@ignore");
 
 const shouldIgnore = (comment: O.Option<string>): boolean =>
   pipe(
@@ -85,7 +97,8 @@ const shouldIgnore = (comment: O.Option<string>): boolean =>
     O.exists((c) => hasTag("internal")(c) || hasTag("ignore")(c)),
   );
 
-const isDocumented = (node: ts.Node): boolean => !shouldIgnore(docComment(node));
+const isDocumented = (node: ts.Node): boolean =>
+  !shouldIgnore(docComment(node));
 
 /**
  * The documentable parts of a declaration, from its doc comment.
@@ -116,7 +129,11 @@ export const documentable = (
 };
 
 const documentableOf =
-  (name: string, node: ts.Node, comment: O.Option<string> = docComment(node)): Parser<M.Documentable> =>
+  (
+    name: string,
+    node: ts.Node,
+    comment: O.Option<string> = docComment(node),
+  ): Parser<M.Documentable> =>
   (env) =>
     E.right(documentable(name, comment, O.some(location(node, env.cwd))));
 
@@ -124,7 +141,9 @@ const documentableOf =
 // statements
 // -------------------------------------------------------------------------------------
 
-const statements = (refinement: (node: ts.Node) => boolean): Parser<ReadonlyArray<ts.Statement>> =>
+const statements = (
+  refinement: (node: ts.Node) => boolean,
+): Parser<ReadonlyArray<ts.Statement>> =>
   RE.asks((env) =>
     pipe(
       env.sourceFile.statements,
@@ -133,8 +152,9 @@ const statements = (refinement: (node: ts.Node) => boolean): Parser<ReadonlyArra
     ),
   );
 
-const sortByName = <A extends { readonly name: string }>(as: ReadonlyArray<A>): ReadonlyArray<A> =>
-  pipe(as, RA.sort(M.ordByName));
+const sortByName = <A extends { readonly name: string }>(
+  as: ReadonlyArray<A>,
+): ReadonlyArray<A> => pipe(as, RA.sort(M.ordByName));
 
 // -------------------------------------------------------------------------------------
 // interfaces
@@ -220,16 +240,21 @@ const overloadSignatures = <A extends ts.FunctionLikeDeclaration>(
   print: (a: A) => string,
 ): ReadonlyArray<string> => {
   const overloads = group.declarations.filter((d) => d.body === undefined);
-  return overloads.length > 0 ? overloads.map(print) : [print(RNEA.last(group.declarations))];
+  return overloads.length > 0
+    ? overloads.map(print)
+    : [print(RNEA.last(group.declarations))];
 };
 
 /** The doc comment of a group: the first overload's, else the implementation's. */
-const overloadComment = <A extends ts.FunctionLikeDeclaration>(group: Overloads<A>): O.Option<string> =>
-  docComment(RNEA.head(group.declarations));
+const overloadComment = <A extends ts.FunctionLikeDeclaration>(
+  group: Overloads<A>,
+): O.Option<string> => docComment(RNEA.head(group.declarations));
 
 /** A declaration's text up to its body. */
 const headText = (node: ts.FunctionLikeDeclaration): string =>
-  node.body === undefined ? nodeText(node) : nodeText(node, node.body.getStart()).trimEnd();
+  node.body === undefined
+    ? nodeText(node)
+    : nodeText(node, node.body.getStart()).trimEnd();
 
 /**
  * A declaration's text up to its body, with the inferred return type when
@@ -249,7 +274,10 @@ const signatureText =
 const functionSignature =
   (checker: ts.TypeChecker) =>
   (node: ts.FunctionDeclaration): string =>
-    signatureText(checker)(node).replace(/^export function /, "export declare function ");
+    signatureText(checker)(node).replace(
+      /^export function /,
+      "export declare function ",
+    );
 
 const parseFunctionDeclarations: Parser<ReadonlyArray<M.Function>> = pipe(
   statements(ts.isFunctionDeclaration),
@@ -265,11 +293,23 @@ const parseFunctionDeclarations: Parser<ReadonlyArray<M.Function>> = pipe(
   RE.chain(
     traverse((group) =>
       group.name.length === 0
-        ? (env: ParserEnv) => fail<M.Function>(`Missing function name in module ${filePath(env)}`)(env)
+        ? (env: ParserEnv) =>
+            fail<M.Function>(
+              `Missing function name in module ${filePath(env)}`,
+            )(env)
         : pipe(
-            documentableOf(group.name, RNEA.head(group.declarations), overloadComment(group)),
+            documentableOf(
+              group.name,
+              RNEA.head(group.declarations),
+              overloadComment(group),
+            ),
             RE.chain((doc) =>
-              RE.asks((env: ParserEnv) => M.Function(doc, overloadSignatures(group, functionSignature(env.checker)))),
+              RE.asks((env: ParserEnv) =>
+                M.Function(
+                  doc,
+                  overloadSignatures(group, functionSignature(env.checker)),
+                ),
+              ),
             ),
           ),
     ),
@@ -278,7 +318,10 @@ const parseFunctionDeclarations: Parser<ReadonlyArray<M.Function>> = pipe(
 
 /** Top-level `export const` declarations, with their statement. */
 const variableDeclarations: Parser<
-  ReadonlyArray<{ readonly statement: ts.VariableStatement; readonly declaration: ts.VariableDeclaration }>
+  ReadonlyArray<{
+    readonly statement: ts.VariableStatement;
+    readonly declaration: ts.VariableDeclaration;
+  }>
 > = pipe(
   statements(ts.isVariableStatement),
   RE.map(
@@ -286,12 +329,17 @@ const variableDeclarations: Parser<
       I.flatMap((s) =>
         pipe(
           (s as ts.VariableStatement).declarationList.declarations,
-          I.map((declaration) => ({ statement: s as ts.VariableStatement, declaration })),
+          I.map((declaration) => ({
+            statement: s as ts.VariableStatement,
+            declaration,
+          })),
         ),
       ),
       I.filter(
         ({ statement, declaration }) =>
-          ts.isIdentifier(declaration.name) && declaration.initializer !== undefined && isDocumented(statement),
+          ts.isIdentifier(declaration.name) &&
+          declaration.initializer !== undefined &&
+          isDocumented(statement),
       ),
       I.toArray,
     ),
@@ -300,12 +348,15 @@ const variableDeclarations: Parser<
 
 const isFunctionInitializer = (declaration: ts.VariableDeclaration): boolean =>
   declaration.initializer !== undefined &&
-  (ts.isArrowFunction(declaration.initializer) || ts.isFunctionExpression(declaration.initializer));
+  (ts.isArrowFunction(declaration.initializer) ||
+    ts.isFunctionExpression(declaration.initializer));
 
 const constSignature =
   (declaration: ts.VariableDeclaration): Parser<string> =>
   (env) =>
-    E.right(`export declare const ${declaration.name.getText()}: ${typeText(env.checker, declaration)}`);
+    E.right(
+      `export declare const ${declaration.name.getText()}: ${typeText(env.checker, declaration)}`,
+    );
 
 /**
  * Function declarations, with their overloads, and `const`s initialized with
@@ -319,12 +370,18 @@ export const parseFunctions: Parser<ReadonlyArray<M.Function>> = pipe(
     declarations: parseFunctionDeclarations,
     arrows: pipe(
       variableDeclarations,
-      RE.map(RA.filter(({ declaration }) => isFunctionInitializer(declaration))),
+      RE.map(
+        RA.filter(({ declaration }) => isFunctionInitializer(declaration)),
+      ),
       RE.chain(
         traverse(({ statement, declaration }) =>
           pipe(
             sequenceS({
-              doc: documentableOf(declaration.name.getText(), declaration, docComment(statement)),
+              doc: documentableOf(
+                declaration.name.getText(),
+                declaration,
+                docComment(statement),
+              ),
               signature: constSignature(declaration),
             }),
             RE.map(({ doc, signature }) => M.Function(doc, [signature])),
@@ -349,7 +406,11 @@ export const parseConstants: Parser<ReadonlyArray<M.Constant>> = pipe(
     traverse(({ statement, declaration }) =>
       pipe(
         sequenceS({
-          doc: documentableOf(declaration.name.getText(), declaration, docComment(statement)),
+          doc: documentableOf(
+            declaration.name.getText(),
+            declaration,
+            docComment(statement),
+          ),
           signature: constSignature(declaration),
         }),
         RE.map(({ doc, signature }) => M.Constant(doc, signature)),
@@ -366,18 +427,29 @@ const isPrivate = (member: ts.ClassElement): boolean =>
   hasModifier(member, ts.SyntaxKind.PrivateKeyword) ||
   (member.name !== undefined && ts.isPrivateIdentifier(member.name));
 
-const isStatic = (member: ts.ClassElement): boolean => hasModifier(member, ts.SyntaxKind.StaticKeyword);
+const isStatic = (member: ts.ClassElement): boolean =>
+  hasModifier(member, ts.SyntaxKind.StaticKeyword);
 
-const parseMethods = (className: string, members: ReadonlyArray<ts.MethodDeclaration>): Parser<ReadonlyArray<M.Method>> =>
+const parseMethods = (
+  className: string,
+  members: ReadonlyArray<ts.MethodDeclaration>,
+): Parser<ReadonlyArray<M.Method>> =>
   pipe(
     groupOverloads(members, (m) => O.some(m.name.getText())),
     RA.filter((group) => !shouldIgnore(overloadComment(group))),
     traverse((group) =>
       pipe(
-        documentableOf(group.name, RNEA.head(group.declarations), overloadComment(group)),
+        documentableOf(
+          group.name,
+          RNEA.head(group.declarations),
+          overloadComment(group),
+        ),
         RE.chain((doc) =>
           RE.asks((env: ParserEnv) =>
-            M.Method({ ...doc, name: group.name }, overloadSignatures(group, signatureText(env.checker))),
+            M.Method(
+              { ...doc, name: group.name },
+              overloadSignatures(group, signatureText(env.checker)),
+            ),
           ),
         ),
       ),
@@ -389,10 +461,14 @@ const parseProperty =
   (node: ts.PropertyDeclaration): Parser<M.Property> =>
   (env) => {
     const name = node.name.getText();
-    const readonly = hasModifier(node, ts.SyntaxKind.ReadonlyKeyword) ? "readonly " : "";
+    const readonly = hasModifier(node, ts.SyntaxKind.ReadonlyKeyword)
+      ? "readonly "
+      : "";
     return pipe(
       documentableOf(name, node)(env),
-      E.map((doc) => M.Property(doc, `${readonly}${name}: ${typeText(env.checker, node)}`)),
+      E.map((doc) =>
+        M.Property(doc, `${readonly}${name}: ${typeText(env.checker, node)}`),
+      ),
     );
   };
 
@@ -415,7 +491,8 @@ const classSignature = (name: string, node: ts.ClassDeclaration): string => {
 const parseClass =
   (node: ts.ClassDeclaration): Parser<M.Class> =>
   (env) => {
-    if (node.name === undefined) return E.left(RNEA.of(`Missing class name in module ${filePath(env)}`));
+    if (node.name === undefined)
+      return E.left(RNEA.of(`Missing class name in module ${filePath(env)}`));
     const name = node.name.text;
     const members = node.members.filter((m) => !isPrivate(m));
     const methods = members.filter(ts.isMethodDeclaration);
@@ -431,12 +508,20 @@ const parseClass =
           methods.filter((m) => isStatic(m)),
         ),
         properties: pipe(
-          members.filter(ts.isPropertyDeclaration).filter((p) => !isStatic(p) && isDocumented(p)),
+          members
+            .filter(ts.isPropertyDeclaration)
+            .filter((p) => !isStatic(p) && isDocumented(p)),
           traverse(parseProperty),
         ),
       }),
       RE.map(({ doc, methods, staticMethods, properties }) =>
-        M.Class(doc, classSignature(name, node), methods, staticMethods, properties),
+        M.Class(
+          doc,
+          classSignature(name, node),
+          methods,
+          staticMethods,
+          properties,
+        ),
       ),
     )(env);
   };
@@ -456,27 +541,45 @@ export const parseClasses: Parser<ReadonlyArray<M.Class>> = pipe(
 // exports
 // -------------------------------------------------------------------------------------
 
-const modulePath = (env: ParserEnv, file: ts.SourceFile): O.Option<ReadonlyArray<string>> => {
+const modulePath = (
+  env: ParserEnv,
+  file: ts.SourceFile,
+): O.Option<ReadonlyArray<string>> => {
   const relative = NodePath.relative(env.srcDir, file.fileName);
-  return relative.startsWith("..") || NodePath.isAbsolute(relative) ? O.none : O.some(relative.split(NodePath.sep));
+  return relative.startsWith("..") || NodePath.isAbsolute(relative)
+    ? O.none
+    : O.some(relative.split(NodePath.sep));
 };
 
-const exportTarget = (env: ParserEnv, node: ts.ExportDeclaration): O.Option<ReadonlyArray<string>> =>
+const exportTarget = (
+  env: ParserEnv,
+  node: ts.ExportDeclaration,
+): O.Option<ReadonlyArray<string>> =>
   pipe(
     O.fromNullable(node.moduleSpecifier),
     O.chain((specifier) => resolvedModule(env.checker, specifier)),
     O.chain((file) => modulePath(env, file)),
   );
 
-const isValue = (checker: ts.TypeChecker, specifier: ts.ExportSpecifier): boolean =>
+const isValue = (
+  checker: ts.TypeChecker,
+  specifier: ts.ExportSpecifier,
+): boolean =>
   pipe(
     O.fromNullable(checker.getSymbolAtLocation(specifier.name)),
-    O.map((symbol) => (symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol)),
+    O.map((symbol) =>
+      symbol.flags & ts.SymbolFlags.Alias
+        ? checker.getAliasedSymbol(symbol)
+        : symbol,
+    ),
     O.exists((symbol) => (symbol.flags & ts.SymbolFlags.Value) !== 0),
   );
 
 const parseExportSpecifier =
-  (declaration: ts.ExportDeclaration, specifier: ts.ExportSpecifier): Parser<O.Option<M.Export>> =>
+  (
+    declaration: ts.ExportDeclaration,
+    specifier: ts.ExportSpecifier,
+  ): Parser<O.Option<M.Export>> =>
   (env) => {
     const name = specifier.name.text;
     // docs-ts reads the comment before the specifier; a declaration with one
@@ -491,7 +594,9 @@ const parseExportSpecifier =
     );
     if (shouldIgnore(comment)) return E.right(O.none);
     const signature =
-      declaration.isTypeOnly || specifier.isTypeOnly || !isValue(env.checker, specifier)
+      declaration.isTypeOnly ||
+      specifier.isTypeOnly ||
+      !isValue(env.checker, specifier)
         ? `export type { ${nodeText(specifier)} }`
         : `export declare const ${name}: ${typeText(env.checker, specifier)}`;
     return E.right(
@@ -517,7 +622,11 @@ const parseExportDeclaration =
       if (O.isNone(comment) || shouldIgnore(comment)) return E.right([]);
       return E.right([
         M.Export(
-          documentable(clause.name.text, comment, O.some(location(node, env.cwd))),
+          documentable(
+            clause.name.text,
+            comment,
+            O.some(location(node, env.cwd)),
+          ),
           nodeText(node),
           exportTarget(env, node),
         ),
@@ -537,7 +646,9 @@ const parseExportDeclaration =
  * @since 0.1.0
  */
 export const parseExports: Parser<ReadonlyArray<M.Export>> = pipe(
-  RE.asks((env: ParserEnv) => env.sourceFile.statements.filter(ts.isExportDeclaration)),
+  RE.asks((env: ParserEnv) =>
+    env.sourceFile.statements.filter(ts.isExportDeclaration),
+  ),
   RE.chain(traverse(parseExportDeclaration)),
   RE.map(RA.flatten),
 );
@@ -552,15 +663,17 @@ export const parseExports: Parser<ReadonlyArray<M.Export>> = pipe(
  * @category parsers
  * @since 0.1.0
  */
-export const parseModuleDocumentation: Parser<M.Documentable> = RE.asks((env) => {
-  const path = filePath(env);
-  const name = M.moduleName({ path: [NodePath.posix.basename(path)] });
-  return pipe(
-    RA.head(env.sourceFile.statements),
-    O.chain(firstDocComment),
-    (comment) => documentable(name, comment, O.some({ file: path, line: 1 })),
-  );
-});
+export const parseModuleDocumentation: Parser<M.Documentable> = RE.asks(
+  (env) => {
+    const path = filePath(env);
+    const name = M.moduleName({ path: [NodePath.posix.basename(path)] });
+    return pipe(
+      RA.head(env.sourceFile.statements),
+      O.chain(firstDocComment),
+      (comment) => documentable(name, comment, O.some({ file: path, line: 1 })),
+    );
+  },
+);
 
 /**
  * @category parsers
@@ -581,7 +694,9 @@ export const parseModule: Parser<M.Module> = pipe(
       const file = filePath(env);
       return M.Module(
         parts.documentation,
-        NodePath.relative(env.srcDir, env.sourceFile.fileName).split(NodePath.sep),
+        NodePath.relative(env.srcDir, env.sourceFile.fileName).split(
+          NodePath.sep,
+        ),
         file,
         parts.classes,
         parts.interfaces,
@@ -609,14 +724,20 @@ export const parseFiles = (
 ): E.Either<Errors, ReadonlyArray<M.Module>> =>
   pipe(
     files,
-    RA.traverse(E.getApplicativeValidation(RNEA.getSemigroup<string>()))((file) =>
-      pipe(
-        O.fromNullable(project.program.getSourceFile(file)),
-        E.fromOption(() => RNEA.of(`Unable to locate file: ${file}`)),
-        E.chain((sourceFile) =>
-          parseModule({ cwd, srcDir: NodePath.resolve(cwd, srcDir), sourceFile, checker: project.checker }),
+    RA.traverse(E.getApplicativeValidation(RNEA.getSemigroup<string>()))(
+      (file) =>
+        pipe(
+          O.fromNullable(project.program.getSourceFile(file)),
+          E.fromOption(() => RNEA.of(`Unable to locate file: ${file}`)),
+          E.chain((sourceFile) =>
+            parseModule({
+              cwd,
+              srcDir: NodePath.resolve(cwd, srcDir),
+              sourceFile,
+              checker: project.checker,
+            }),
+          ),
         ),
-      ),
     ),
     E.map(
       flow(

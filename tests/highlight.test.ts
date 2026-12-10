@@ -17,10 +17,14 @@ describe("highlight", () => {
       link: (name) => (name === "Maybe" ? O.some("#maybe") : O.none),
     });
     expect(html.match(/<a href="#maybe">Maybe<\/a>/g)?.length).toBe(2);
-    expect(html).toContain('M<span class="tok-punctuation">.</span><span class="tok-type">Maybe</span>');
+    expect(html).toContain(
+      'M<span class="tok-punctuation">.</span><span class="tok-type">Maybe</span>',
+    );
   });
 
   test("escapes HTML", () => {
-    expect(escapeHtml(`<a href="x">'&'</a>`)).toBe("&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
+    expect(escapeHtml(`<a href="x">'&'</a>`)).toBe(
+      "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;",
+    );
   });
 });

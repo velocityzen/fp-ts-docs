@@ -26,9 +26,15 @@ export const consoleLogger = (verbose: boolean): Logger => ({
   debug: (message) => () => {
     if (verbose) console.log(styleText("gray", message));
   },
-  info: (message) => () => console.log(message),
-  warn: (message) => () => console.warn(styleText("yellow", message)),
-  error: (message) => () => console.error(styleText("red", message)),
+  info: (message) => () => {
+    console.log(message);
+  },
+  warn: (message) => () => {
+    console.warn(styleText("yellow", message));
+  },
+  error: (message) => () => {
+    console.error(styleText("red", message));
+  },
 });
 
 /**
@@ -37,10 +43,18 @@ export const consoleLogger = (verbose: boolean): Logger => ({
  * @category instances
  * @since 0.1.0
  */
-export const memoryLogger = (): Logger & { readonly messages: ReadonlyArray<[string, string]> } => {
+export const memoryLogger = (): Logger & {
+  readonly messages: ReadonlyArray<[string, string]>;
+} => {
   const messages: Array<[string, string]> = [];
   const push = (level: string) => (message: string) => () => {
     messages.push([level, message]);
   };
-  return { messages, debug: push("debug"), info: push("info"), warn: push("warn"), error: push("error") };
+  return {
+    messages,
+    debug: push("debug"),
+    info: push("info"),
+    warn: push("warn"),
+    error: push("error"),
+  };
 };

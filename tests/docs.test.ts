@@ -17,7 +17,11 @@ const capabilities = (cwd: string) => {
 const copyFixture = (name: string): string => {
   const directory = temporaryDirectory();
   fs.cpSync(fixture(name), directory, { recursive: true });
-  fs.symlinkSync(NodePath.join(import.meta.dirname, "..", "node_modules"), NodePath.join(directory, "node_modules"), "dir");
+  fs.symlinkSync(
+    NodePath.join(import.meta.dirname, "..", "node_modules"),
+    NodePath.join(directory, "node_modules"),
+    "dir",
+  );
   return directory;
 };
 
@@ -32,19 +36,32 @@ describe("readConfig", () => {
 
   test("prefers fp-ts-docs.json, warns about unknown keys and applies overrides last", async () => {
     const cwd = copyFixture("sample");
-    fs.writeFileSync(NodePath.join(cwd, "fp-ts-docs.json"), JSON.stringify({ srcdir: "lib", outputs: ["json"] }));
+    fs.writeFileSync(
+      NodePath.join(cwd, "fp-ts-docs.json"),
+      JSON.stringify({ srcdir: "lib", outputs: ["json"] }),
+    );
     const { capabilities: c, logger } = capabilities(cwd);
-    const config = right(await Docs.readConfig({ overrides: { outDir: "site" } })(c)());
+    const config = right(
+      await Docs.readConfig({ overrides: { outDir: "site" } })(c)(),
+    );
     expect(config.outputs).toEqual(["json"]);
     expect(config.outDir).toBe("site");
-    expect(logger.messages).toContainEqual(["warn", "Unknown keys in fp-ts-docs.json, ignored: srcdir"]);
+    expect(logger.messages).toContainEqual([
+      "warn",
+      "Unknown keys in fp-ts-docs.json, ignored: srcdir",
+    ]);
   });
 
   test("explains an invalid configuration", async () => {
     const cwd = copyFixture("sample");
-    fs.writeFileSync(NodePath.join(cwd, "docs-ts.json"), JSON.stringify({ outputs: "html" }));
+    fs.writeFileSync(
+      NodePath.join(cwd, "docs-ts.json"),
+      JSON.stringify({ outputs: "html" }),
+    );
     const { capabilities: c } = capabilities(cwd);
-    expect(left(await Docs.readConfig()(c)())).toMatch(/^Invalid docs-ts\.json:\n/);
+    expect(left(await Docs.readConfig()(c)())).toMatch(
+      /^Invalid docs-ts\.json:\n/,
+    );
   });
 });
 
@@ -52,23 +69,40 @@ describe("generate", () => {
   test("writes every output, and leaves pages it must not overwrite", async () => {
     const cwd = copyFixture("sample");
     fs.mkdirSync(NodePath.join(cwd, "docs"));
-    fs.writeFileSync(NodePath.join(cwd, "docs", "index.md"), "---\ntitle: Home\n---\n\n# Welcome\n");
+    fs.writeFileSync(
+      NodePath.join(cwd, "docs", "index.md"),
+      "---\ntitle: Home\n---\n\n# Welcome\n",
+    );
     fs.mkdirSync(NodePath.join(cwd, "docs", "modules"));
     fs.writeFileSync(NodePath.join(cwd, "docs", "modules", "Stale.ts.md"), "");
     const { capabilities: c } = capabilities(cwd);
     const summary = right(await Docs.generate()(c)());
-    expect(summary.modules.map((m) => m.name)).toEqual(["index", "math", "Maybe"]);
-    expect(summary.written).toContain(NodePath.join("docs", "modules", "Maybe.ts.md"));
-    expect(summary.written).toContain(NodePath.join("docs", "modules", "Maybe.ts.html"));
+    expect(summary.modules.map((m) => m.name)).toEqual([
+      "index",
+      "math",
+      "Maybe",
+    ]);
+    expect(summary.written).toContain(
+      NodePath.join("docs", "modules", "Maybe.ts.md"),
+    );
+    expect(summary.written).toContain(
+      NodePath.join("docs", "modules", "Maybe.ts.html"),
+    );
     expect(summary.written).toContain(NodePath.join("docs", "api.json"));
     expect(summary.written).not.toContain(NodePath.join("docs", "index.md"));
-    expect(fs.existsSync(NodePath.join(cwd, "docs", "modules", "Stale.ts.md"))).toBe(false);
-    expect(fs.readFileSync(NodePath.join(cwd, "docs", "index.html"), "utf8")).toContain('<h1 id="welcome">Welcome</h1>');
+    expect(
+      fs.existsSync(NodePath.join(cwd, "docs", "modules", "Stale.ts.md")),
+    ).toBe(false);
+    expect(
+      fs.readFileSync(NodePath.join(cwd, "docs", "index.html"), "utf8"),
+    ).toContain('<h1 id="welcome">Welcome</h1>');
   });
 
   test("stops at the first failing stage", async () => {
     const { capabilities: c } = capabilities(fixture("failing-examples"));
-    expect(left(await Docs.generate({ overrides: { exampleTimeout: 2000 } })(c)())).toContain("failed:");
+    expect(
+      left(await Docs.generate({ overrides: { exampleTimeout: 2000 } })(c)()),
+    ).toContain("failed:");
   });
 });
 
@@ -83,12 +117,26 @@ describe("command line", () => {
 
   test("generates into --out-dir and exits 0", async () => {
     const outDir = temporaryDirectory();
-    const { stdout } = await run(process.execPath, [bin, "--cwd", fixture("sample"), "--out-dir", outDir, "-o", "json", "--no-examples"]);
+    const { stdout } = await run(process.execPath, [
+      bin,
+      "--cwd",
+      fixture("sample"),
+      "--out-dir",
+      outDir,
+      "-o",
+      "json",
+      "--no-examples",
+    ]);
     expect(stdout).toContain(`Documented 3 modules in ${outDir}`);
-    expect(JSON.parse(fs.readFileSync(NodePath.join(outDir, "api.json"), "utf8")).modules).toHaveLength(3);
+    const api = JSON.parse(
+      fs.readFileSync(NodePath.join(outDir, "api.json"), "utf8"),
+    ) as { readonly modules: ReadonlyArray<unknown> };
+    expect(api.modules).toHaveLength(3);
   });
 
   test("rejects a bad output and exits 1", async () => {
-    await expect(run(process.execPath, [bin, "--cwd", fixture("sample"), "-o", "pdf"])).rejects.toMatchObject({ code: 1 });
+    await expect(
+      run(process.execPath, [bin, "--cwd", fixture("sample"), "-o", "pdf"]),
+    ).rejects.toMatchObject({ code: 1 });
   });
 });

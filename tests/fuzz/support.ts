@@ -7,7 +7,15 @@ import { memoryLogger } from "../../src/logger.ts";
 import type * as M from "../../src/model.ts";
 import { parseFiles } from "../../src/parser.ts";
 import { createProject, ts } from "../../src/typescript.ts";
-import { anyText, chance, commentSafe, count, identifier, pick, typeExpression } from "../properties/support.ts";
+import {
+  anyText,
+  chance,
+  commentSafe,
+  count,
+  identifier,
+  pick,
+  typeExpression,
+} from "../properties/support.ts";
 import { right } from "../support.ts";
 
 // -------------------------------------------------------------------------------------
@@ -35,12 +43,15 @@ const host = (text: string): ts.CompilerHost => {
   return {
     ...base,
     getSourceFile: (fileName, languageVersion) => {
-      if (fileName === FILE) return ts.createSourceFile(fileName, text, languageVersion, true);
-      if (!library.has(fileName)) library.set(fileName, base.getSourceFile(fileName, languageVersion));
+      if (fileName === FILE)
+        return ts.createSourceFile(fileName, text, languageVersion, true);
+      if (!library.has(fileName))
+        library.set(fileName, base.getSourceFile(fileName, languageVersion));
       return library.get(fileName);
     },
     fileExists: (fileName) => fileName === FILE || base.fileExists(fileName),
-    readFile: (fileName) => (fileName === FILE ? text : base.readFile(fileName)),
+    readFile: (fileName) =>
+      fileName === FILE ? text : base.readFile(fileName),
   };
 };
 
@@ -48,12 +59,18 @@ const host = (text: string): ts.CompilerHost => {
 export const parseSource = (text: string) =>
   parseFiles(createProject([FILE], options, host(text)), CWD, "src", [FILE]);
 
-export const environment = (overrides: Config.ConfigFile = {}): Environment => ({
+export const environment = (
+  overrides: Config.ConfigFile = {},
+): Environment => ({
   cwd: CWD,
   fileSystem: nodeFileSystem,
   logger: memoryLogger(),
   config: Config.resolve(
-    Config.getDefaultConfig(right(Config.decodePackageJson({ name: "fuzz", repository: "acme/fuzz" }))),
+    Config.getDefaultConfig(
+      right(
+        Config.decodePackageJson({ name: "fuzz", repository: "acme/fuzz" }),
+      ),
+    ),
     overrides,
   ),
 });
@@ -67,7 +84,9 @@ export const documentedNames = (module: M.Module): ReadonlyArray<string> => [
   ...module.exports.map((d) => d.name),
   ...module.classes.flatMap((c) => [
     c.name,
-    ...[...c.staticMethods, ...c.methods, ...c.properties].map((m) => `${c.name}.${m.name}`),
+    ...[...c.staticMethods, ...c.methods, ...c.properties].map(
+      (m) => `${c.name}.${m.name}`,
+    ),
   ]),
 ];
 
@@ -77,21 +96,71 @@ export const documentedNames = (module: M.Module): ReadonlyArray<string> => [
 
 /** Whether TypeScript reads the text without a syntax error. */
 export const parsesCleanly = (text: string): boolean =>
-  (ts.createSourceFile(FILE, text, ts.ScriptTarget.Latest, true) as unknown as { readonly parseDiagnostics: ReadonlyArray<unknown> })
-    .parseDiagnostics.length === 0;
+  (
+    ts.createSourceFile(
+      FILE,
+      text,
+      ts.ScriptTarget.Latest,
+      true,
+    ) as unknown as { readonly parseDiagnostics: ReadonlyArray<unknown> }
+  ).parseDiagnostics.length === 0;
 
 /** Words for descriptions: Markdown, HTML and characters that need escaping, never `*\/`. */
 const WORDS = [
-  "maps", "the", "value", "`code`", "*em*", "**strong**", "_x_", "<b>", "</b>", "&amp;", "&", "<", ">", "[link](https://a.dev)",
-  "[ref][r]", "[r]: https://r.dev", "https://b.dev", "é", "😀", "#", "-", "|", "\\", "{", "}", "@", "${x}", "'", '"',
-  "~~gone~~", "1.", "> q", "<script>alert(1)</script>", "javascript:void(0)", "{@link map}", "{@link https://a.dev|A}",
-  "\t", "\u0000", "\ufeff", "\u202e", "\ud800", "```", "<!--", "-->", "| a | b |", "|---|---|",
+  "maps",
+  "the",
+  "value",
+  "`code`",
+  "*em*",
+  "**strong**",
+  "_x_",
+  "<b>",
+  "</b>",
+  "&amp;",
+  "&",
+  "<",
+  ">",
+  "[link](https://a.dev)",
+  "[ref][r]",
+  "[r]: https://r.dev",
+  "https://b.dev",
+  "é",
+  "😀",
+  "#",
+  "-",
+  "|",
+  "\\",
+  "{",
+  "}",
+  "@",
+  "${x}",
+  "'",
+  '"',
+  "~~gone~~",
+  "1.",
+  "> q",
+  "<script>alert(1)</script>",
+  "javascript:void(0)",
+  "{@link map}",
+  "{@link https://a.dev|A}",
+  "\t",
+  "\u0000",
+  "\ufeff",
+  "\u202e",
+  "\ud800",
+  "```",
+  "<!--",
+  "-->",
+  "| a | b |",
+  "|---|---|",
 ];
 
 /** One line of description: words, or any text at all. */
 const line = (tc: hegel.TestCase): string =>
   chance(tc)
-    ? tc.draw(gs.arrays(gs.sampledFrom(WORDS), { minSize: 1, maxSize: 8 })).join(" ")
+    ? tc
+        .draw(gs.arrays(gs.sampledFrom(WORDS), { minSize: 1, maxSize: 8 }))
+        .join(" ")
     : commentSafe(anyText(tc, 300));
 
 const description = (tc: hegel.TestCase): ReadonlyArray<string> =>
@@ -123,35 +192,60 @@ const EXAMPLE_LINES = [
 
 const exampleCode = (tc: hegel.TestCase, name: string): string =>
   Array.from({ length: count(tc, 1, 5) }, () =>
-    chance(tc) ? pick(tc, EXAMPLE_LINES).replace(/NAME/g, name) : commentSafe(anyText(tc, 120)),
+    chance(tc)
+      ? pick(tc, EXAMPLE_LINES).replace(/NAME/g, name)
+      : commentSafe(anyText(tc, 120)),
   ).join("\n");
 
 /** A tag line: the tags fp-ts-docs reads, with good and bad values, and any other. */
 const tagLines = (tc: hegel.TestCase, name: string): ReadonlyArray<string> => {
   switch (count(tc, 0, 10)) {
     case 0:
-      return [`@since ${pick(tc, ["1.0.0", "2.1.0-beta.1", "0.0.0", "v1", "1", "next", "1.0.0 extra words", "😀", ""])}`.trimEnd()];
+      return [
+        `@since ${pick(tc, ["1.0.0", "2.1.0-beta.1", "0.0.0", "v1", "1", "next", "1.0.0 extra words", "😀", ""])}`.trimEnd(),
+      ];
     case 1:
-      return [`@category ${pick(tc, ["mapping", "constructors", "a b", "A/B", "<b>", "__proto__", "constructor", ""])}`.trimEnd()];
+      return [
+        `@category ${pick(tc, ["mapping", "constructors", "a b", "A/B", "<b>", "__proto__", "constructor", ""])}`.trimEnd(),
+      ];
     case 2:
       return ["@example", ...exampleCode(tc, name).split("\n")];
     case 3:
-      return [`@deprecated${pick(tc, ["", " use other instead", " - reason"])}`];
+      return [
+        `@deprecated${pick(tc, ["", " use other instead", " - reason"])}`,
+      ];
     case 4:
-      return [pick(tc, ["@internal", "@ignore", "@internal reason", "@ignore\t"])];
+      return [
+        pick(tc, ["@internal", "@ignore", "@internal reason", "@ignore\t"]),
+      ];
     case 5:
-      return [`@param ${pick(tc, ["a", "a - the value", "{string} a", ""])}`.trimEnd()];
+      return [
+        `@param ${pick(tc, ["a", "a - the value", "{string} a", ""])}`.trimEnd(),
+      ];
     case 6:
       return [
         `@example ${pick(tc, ["<caption>Captioned</caption>", "<caption>Unclosed", "</caption>", "<caption></caption>", "inline code()"])}`,
         exampleCode(tc, name),
       ];
     case 7:
-      return [`@${pick(tc, ["see", "throws", "todo", "returns", "link", "a1", "SINCE", "Since", "example2"])} ${line(tc)}`];
+      return [
+        `@${pick(tc, ["see", "throws", "todo", "returns", "link", "a1", "SINCE", "Since", "example2"])} ${line(tc)}`,
+      ];
     case 8:
-      return [pick(tc, ["@", "@@", "@ since", "@since@category", "\t@since 1.0.0", "  @category x"])];
+      return [
+        pick(tc, [
+          "@",
+          "@@",
+          "@ since",
+          "@since@category",
+          "\t@since 1.0.0",
+          "  @category x",
+        ]),
+      ];
     case 9:
-      return [`@${tc.draw(gs.text({ alphabet: "abcXYZ019", minSize: 1, maxSize: 12 }))} ${line(tc)}`.trimEnd()];
+      return [
+        `@${tc.draw(gs.text({ alphabet: "abcXYZ019", minSize: 1, maxSize: 12 }))} ${line(tc)}`.trimEnd(),
+      ];
     default:
       return [`@since 1.0.0 @category inline`];
   }
@@ -182,7 +276,13 @@ const comment = (tc: hegel.TestCase, name: string): string => {
   // Nothing inside may end the comment early, such as a framing `*` before a line's `/`.
   const doc = `/**${commentSafe(framed.slice(3, -2))}*/`;
   // Other comments around it: TypeScript keeps the last doc comment.
-  const before = pick(tc, ["", "", "// line comment\n", "/* block */\n", "/** an earlier doc comment */\n"]);
+  const before = pick(tc, [
+    "",
+    "",
+    "// line comment\n",
+    "/* block */\n",
+    "/** an earlier doc comment */\n",
+  ]);
   return `${before}${doc}\n`;
 };
 
@@ -191,23 +291,77 @@ const name = (tc: hegel.TestCase): string =>
   chance(tc)
     ? identifier(tc)
     : pick(tc, [
-        "map", "of", "flatMap", "Maybe", "Box", "fold", "x", "_private", "$dollar", "café", "a1", "type", "async", "get", "set",
-        "declare", "readonly", "as", "from", "module", "namespace", "abstract", "is", "keyof", "infer", "satisfies", "accessor",
-        "global", "then", "length", "name", "__defineGetter__", "isPrototypeOf",
+        "map",
+        "of",
+        "flatMap",
+        "Maybe",
+        "Box",
+        "fold",
+        "x",
+        "_private",
+        "$dollar",
+        "café",
+        "a1",
+        "type",
+        "async",
+        "get",
+        "set",
+        "declare",
+        "readonly",
+        "as",
+        "from",
+        "module",
+        "namespace",
+        "abstract",
+        "is",
+        "keyof",
+        "infer",
+        "satisfies",
+        "accessor",
+        "global",
+        "then",
+        "length",
+        "name",
+        "__defineGetter__",
+        "isPrototypeOf",
       ]);
 
 /** A type name: contextual keywords that cannot name a type are left out. */
 const typeName = (tc: hegel.TestCase): string => {
   const n = name(tc);
-  return ["type", "infer", "keyof", "is", "readonly", "satisfies", "declare", "abstract", "async", "as", "from", "global"].includes(n)
+  return [
+    "type",
+    "infer",
+    "keyof",
+    "is",
+    "readonly",
+    "satisfies",
+    "declare",
+    "abstract",
+    "async",
+    "as",
+    "from",
+    "global",
+  ].includes(n)
     ? `${n}Type`
     : n;
 };
 
 const typeParameters = (tc: hegel.TestCase): string =>
-  pick(tc, ["<A>", "", "<A, B>", "<A extends string = 'a'>", "<const A extends ReadonlyArray<unknown>>", "<in out A>", "<A = never>"]);
+  pick(tc, [
+    "<A>",
+    "",
+    "<A, B>",
+    "<A extends string = 'a'>",
+    "<const A extends ReadonlyArray<unknown>>",
+    "<in out A>",
+    "<A = never>",
+  ]);
 
-const classMembers = (tc: hegel.TestCase, className: string): ReadonlyArray<string> =>
+const classMembers = (
+  tc: hegel.TestCase,
+  className: string,
+): ReadonlyArray<string> =>
   [
     `  ${comment(tc, "of")}static of<A>(a: A): ${className}<A> { return new ${className}(a) }`,
     `  ${comment(tc, "kind")}readonly kind: ${typeExpression(tc, 2)} = null as any;`,
@@ -252,7 +406,10 @@ const declaration = (tc: hegel.TestCase): string => {
     case 2:
       return `${doc}export const ${n} = (a: number) => (b: string) => [a, b] as const`;
     case 3: {
-      const overloads = Array.from({ length: count(tc, 0, 3) }, (_, i) => `export function ${n}(a${i}: ${type()}): ${type()}`);
+      const overloads = Array.from(
+        { length: count(tc, 0, 3) },
+        (_, i) => `export function ${n}(a${i}: ${type()}): ${type()}`,
+      );
       return `${doc}${[...overloads, `export function ${n}(...args: Array<any>): any { return args }`].join("\n")}`;
     }
     case 4: {
@@ -282,11 +439,17 @@ const declaration = (tc: hegel.TestCase): string => {
     case 10:
       return `${doc}export ${pick(tc, ["", "const ", "declare ", "declare const "])}enum ${t} {\n${Array.from({ length: count(tc, 0, 4) }, (_, i) => `  ${comment(tc, `E${i}`)}E${i}${chance(tc) ? ` = ${pick(tc, [String(i), `'e${i}'`])}` : ""}`).join(",\n")}\n}`;
     case 11:
-      return `${doc}export ${chance(tc) ? "declare " : ""}namespace ${t} {\n  ${comment(tc, "inner")}export const inner: ${type()}${chance(tc) ? " = null as any" : ""}\n  export type Inner = ${type()}\n}`.replace("declare namespace", chance(tc) ? "declare namespace" : "declare module");
+      return `${doc}export ${chance(tc) ? "declare " : ""}namespace ${t} {\n  ${comment(tc, "inner")}export const inner: ${type()}${chance(tc) ? " = null as any" : ""}\n  export type Inner = ${type()}\n}`.replace(
+        "declare namespace",
+        chance(tc) ? "declare namespace" : "declare module",
+      );
     case 12:
       return `${doc}export default ${pick(tc, [`function ${n}() {}`, `class ${t} {}`, "1", "{}", `function* ${n}() {}`, `async function ${n}() {}`, `abstract class ${t} {}`])}`;
     case 13:
-      return `${doc}export ${pick(tc, ["async function", "function*", "async function*", "declare function"])} ${n}${typeParameters(tc)}(${pick(tc, ["", "this: Window", "a = 1", "{ a, b }: { a: 1; b: 2 }", "[a]: [1]", "...rest: Array<A>", "a?: string"])})${pick(tc, [": any", ""])}${tc.draw(gs.booleans()) ? " {}" : ""}`.replace(/declare function (.*) \{\}$/, "declare function $1");
+      return `${doc}export ${pick(tc, ["async function", "function*", "async function*", "declare function"])} ${n}${typeParameters(tc)}(${pick(tc, ["", "this: Window", "a = 1", "{ a, b }: { a: 1; b: 2 }", "[a]: [1]", "...rest: Array<A>", "a?: string"])})${pick(tc, [": any", ""])}${tc.draw(gs.booleans()) ? " {}" : ""}`.replace(
+        /declare function (.*) \{\}$/,
+        "declare function $1",
+      );
     case 14:
       return `${doc}export const ${pick(tc, [`[${n}, second]`, `{ ${n}, other }`, `{ a: ${n} }`, `[, ${n}]`])} = ${pick(tc, ["[1, 2] as const", "{ a: 1, other: 2 } as any", "null as any"])}`;
     case 15:
@@ -294,7 +457,10 @@ const declaration = (tc: hegel.TestCase): string => {
     case 16:
       return `${doc}export declare const ${n}: unique symbol`;
     case 17:
-      return `${doc}export ${pick(tc, ["type { ", "{ type "])}${t} }`.replace(/ }$/, chance(tc) ? " }" : ` as ${typeName(tc)} }`);
+      return `${doc}export ${pick(tc, ["type { ", "{ type "])}${t} }`.replace(
+        / }$/,
+        chance(tc) ? " }" : ` as ${typeName(tc)} }`,
+      );
     case 18:
       return `${doc}export * from "./${pick(tc, ["Module", "missing"])}"`;
     case 19:
@@ -312,13 +478,18 @@ const preamble = (tc: hegel.TestCase): string =>
     // TypeScript reads a shebang only as the very first characters.
     pick(tc, ["", "", "\ufeff", "#!/usr/bin/env node\n"]),
     chance(tc) ? "" : "'use strict'\n",
-    chance(tc) ? "" : "import type { X } from './missing'\nimport * as Self from './Module'\n",
+    chance(tc)
+      ? ""
+      : "import type { X } from './missing'\nimport * as Self from './Module'\n",
     "namespace Inner { export namespace Deep {} }\n",
   ].join("");
 
 /** The source of a module: valid TypeScript with every kind of declaration, in any style. */
 export const moduleSource = (tc: hegel.TestCase): string => {
-  const parts = [comment(tc, "Module"), ...Array.from({ length: count(tc, 0, 6) }, () => declaration(tc))];
+  const parts = [
+    comment(tc, "Module"),
+    ...Array.from({ length: count(tc, 0, 6) }, () => declaration(tc)),
+  ];
   const text = preamble(tc) + parts.join(pick(tc, ["\n\n", "\n", ";\n"]));
   switch (count(tc, 0, 4)) {
     case 0:
@@ -343,7 +514,26 @@ export const mutate = (tc: hegel.TestCase, source: string): string => {
       case 1:
         text =
           text.slice(0, at) +
-          pick(tc, ["/**", "*/", "{", "}", "(", "<", "export ", "@since", "\n", "'", "`", "declare ", "=>", "default ", "class {}", "\u0000", "\ud800", "@example\n```"]) +
+          pick(tc, [
+            "/**",
+            "*/",
+            "{",
+            "}",
+            "(",
+            "<",
+            "export ",
+            "@since",
+            "\n",
+            "'",
+            "`",
+            "declare ",
+            "=>",
+            "default ",
+            "class {}",
+            "\u0000",
+            "\ud800",
+            "@example\n```",
+          ]) +
           text.slice(at);
         break;
       case 2:

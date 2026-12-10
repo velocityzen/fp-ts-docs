@@ -15,7 +15,12 @@ import * as TE from "fp-ts/lib/TaskEither.js";
 import { pipe } from "fp-ts/lib/function.js";
 import * as Checks from "./checks.ts";
 import * as Config from "./config.ts";
-import type { Capabilities, Environment, Rendered, Renderer } from "./environment.ts";
+import type {
+  Capabilities,
+  Environment,
+  Rendered,
+  Renderer,
+} from "./environment.ts";
 import { checkExamples, concurrency } from "./examples.ts";
 import { type File, writeAll } from "./file-system.ts";
 import * as Html from "./html.ts";
@@ -31,7 +36,11 @@ import { compilerOptions, createProject, sourceFiles } from "./typescript.ts";
  * @category model
  * @since 0.1.0
  */
-export interface Program<A> extends RTE.ReaderTaskEither<Capabilities, string, A> {}
+export interface Program<A> extends RTE.ReaderTaskEither<
+  Capabilities,
+  string,
+  A
+> {}
 
 /**
  * A stage that needs the configuration.
@@ -39,7 +48,11 @@ export interface Program<A> extends RTE.ReaderTaskEither<Capabilities, string, A
  * @category model
  * @since 0.1.0
  */
-export interface Stage<A> extends RTE.ReaderTaskEither<Environment, string, A> {}
+export interface Stage<A> extends RTE.ReaderTaskEither<
+  Environment,
+  string,
+  A
+> {}
 
 /**
  * @category model
@@ -76,7 +89,8 @@ export interface Summary {
   readonly written: ReadonlyArray<string>;
 }
 
-const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+const errorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 // -------------------------------------------------------------------------------------
 // configuration
@@ -113,18 +127,20 @@ const findConfigFile =
     if (explicit !== undefined) return TE.right(explicit);
     return pipe(
       CONFIG_FILES,
-      RA.reduce(TE.right<string, string | undefined>(undefined), (found, name) =>
-        pipe(
-          found,
-          TE.chain((path) =>
-            path !== undefined
-              ? TE.right(path)
-              : pipe(
-                  fileSystem.exists(NodePath.join(cwd, name)),
-                  TE.map((exists) => (exists ? name : undefined)),
-                ),
+      RA.reduce(
+        TE.right<string, string | undefined>(undefined),
+        (found, name) =>
+          pipe(
+            found,
+            TE.chain((path) =>
+              path !== undefined
+                ? TE.right(path)
+                : pipe(
+                    fileSystem.exists(NodePath.join(cwd, name)),
+                    TE.map((exists) => (exists ? name : undefined)),
+                  ),
+            ),
           ),
-        ),
       ),
     );
   };
@@ -135,7 +151,9 @@ const readConfigFile =
     const { cwd, logger } = capabilities;
     if (name === undefined) {
       return pipe(
-        TE.fromIO(logger.info("No configuration file found, using the defaults")),
+        TE.fromIO(
+          logger.info("No configuration file found, using the defaults"),
+        ),
         TE.map(() => ({})),
       );
     }
@@ -146,7 +164,9 @@ const readConfigFile =
         const unknown = Config.unknownKeys(json);
         return unknown.length === 0
           ? IO.of(undefined)
-          : logger.warn(`Unknown keys in ${name}, ignored: ${unknown.join(", ")}`);
+          : logger.warn(
+              `Unknown keys in ${name}, ignored: ${unknown.join(", ")}`,
+            );
       }),
       TE.chainEitherK((json) =>
         pipe(
@@ -168,9 +188,15 @@ export const readConfig = (options: Options = {}): Program<Config.Config> =>
   pipe(
     RTE.Do,
     RTE.apS("pkg", readPackageJson),
-    RTE.apS("file", pipe(findConfigFile(options.config), RTE.chain(readConfigFile))),
+    RTE.apS(
+      "file",
+      pipe(findConfigFile(options.config), RTE.chain(readConfigFile)),
+    ),
     RTE.map(({ pkg, file }) =>
-      Config.resolve(Config.getDefaultConfig(pkg), { ...file, ...(options.overrides ?? {}) }),
+      Config.resolve(Config.getDefaultConfig(pkg), {
+        ...file,
+        ...(options.overrides ?? {}),
+      }),
     ),
   );
 
@@ -185,9 +211,17 @@ export const readConfig = (options: Options = {}): Program<Config.Config> =>
  * @category stages
  * @since 0.1.0
  */
-export const discover: Stage<ReadonlyArray<string>> = ({ config, cwd, fileSystem }) =>
+export const discover: Stage<ReadonlyArray<string>> = ({
+  config,
+  cwd,
+  fileSystem,
+}) =>
   pipe(
-    fileSystem.search(cwd, NodePath.posix.join(config.srcDir, "**", "*.ts"), config.exclude),
+    fileSystem.search(
+      cwd,
+      NodePath.posix.join(config.srcDir, "**", "*.ts"),
+      config.exclude,
+    ),
     TE.filterOrElse(
       (files) => files.length > 0,
       () => `No TypeScript files found in ${config.srcDir}`,
@@ -203,11 +237,27 @@ export const parse =
   (files: ReadonlyArray<string>): Stage<ReadonlyArray<M.Module>> =>
   ({ config, cwd, logger, sourceFiles: shared }) =>
     pipe(
-      TE.fromIO(logger.info(`Parsing ${files.length} file${files.length === 1 ? "" : "s"}`)),
-      TE.chainEitherK(() => compilerOptions(cwd, config.tsconfig, { strict: true }, config.parseCompilerOptions)),
+      TE.fromIO(
+        logger.info(
+          `Parsing ${files.length} file${files.length === 1 ? "" : "s"}`,
+        ),
+      ),
+      TE.chainEitherK(() =>
+        compilerOptions(
+          cwd,
+          config.tsconfig,
+          { strict: true },
+          config.parseCompilerOptions,
+        ),
+      ),
       TE.chainEitherK((options) =>
         pipe(
-          parseFiles(createProject(files, options, undefined, shared), cwd, config.srcDir, files),
+          parseFiles(
+            createProject(files, options, undefined, shared),
+            cwd,
+            config.srcDir,
+            files,
+          ),
           E.mapLeft((errors) => errors.join("\n")),
         ),
       ),
@@ -242,7 +292,10 @@ const now: IO.IO<number> = () => performance.now();
  * @since 0.1.0
  */
 export const timed =
-  <R extends Capabilities, A>(label: string, stage: RTE.ReaderTaskEither<R, string, A>): RTE.ReaderTaskEither<R, string, A> =>
+  <R extends Capabilities, A>(
+    label: string,
+    stage: RTE.ReaderTaskEither<R, string, A>,
+  ): RTE.ReaderTaskEither<R, string, A> =>
   (r) =>
     pipe(
       TE.fromIO(now),
@@ -252,7 +305,9 @@ export const timed =
           TE.chainFirstIOK(() =>
             pipe(
               now,
-              IO.chain((end) => r.logger.debug(`${label}: ${Math.round(end - start)} ms`)),
+              IO.chain((end) =>
+                r.logger.debug(`${label}: ${Math.round(end - start)} ms`),
+              ),
             ),
           ),
         ),
@@ -270,15 +325,20 @@ export const timed =
  * @since 0.1.0
  */
 export const render =
-  (modules: ReadonlyArray<M.Module>, registry: Readonly<Record<Config.Output, Renderer>> = renderers) =>
+  (
+    modules: ReadonlyArray<M.Module>,
+    registry: Readonly<Record<Config.Output, Renderer>> = renderers,
+  ) =>
   (env: Environment): TE.TaskEither<string, ReadonlyArray<Rendered>> =>
     pipe(
       env.config.outputs,
       RA.map((output) => registry[output]),
       RTE.traverseSeqArray((renderer) =>
         pipe(
-          RTE.fromIO<void, Environment>(env.logger.info(`Rendering ${renderer.name}`)),
-          RTE.chain(() => timed(`render ${renderer.name}`, renderer.render(modules))),
+          RTE.fromIO(env.logger.info(`Rendering ${renderer.name}`)),
+          RTE.chain(() =>
+            timed(`render ${renderer.name}`, renderer.render(modules)),
+          ),
         ),
       ),
     )(env);
@@ -318,7 +378,11 @@ export const write =
         ),
       ),
       TE.chainFirst(writeAll(fileSystem, concurrency() * 4)),
-      TE.chainFirstIOK((files) => logger.info(`Wrote ${files.length} file${files.length === 1 ? "" : "s"}`)),
+      TE.chainFirstIOK((files) =>
+        logger.info(
+          `Wrote ${files.length} file${files.length === 1 ? "" : "s"}`,
+        ),
+      ),
       TE.map(RA.map((file) => NodePath.relative(cwd, file.path))),
     );
   };
@@ -334,18 +398,30 @@ export const write =
  * @since 0.1.0
  */
 export const generate =
-  (options: Options = {}, registry: Readonly<Record<Config.Output, Renderer>> = renderers): Program<Summary> =>
+  (
+    options: Options = {},
+    registry: Readonly<Record<Config.Output, Renderer>> = renderers,
+  ): Program<Summary> =>
   (given) => {
-    const capabilities: Capabilities = { ...given, cwd: NodePath.resolve(given.cwd) };
+    const capabilities: Capabilities = {
+      ...given,
+      cwd: NodePath.resolve(given.cwd),
+    };
     const run: Program<Summary> = pipe(
       timed("read the configuration", readConfig(options)),
       RTE.chain((config) =>
-        RTE.local((c: Capabilities): Environment => ({ ...c, config, sourceFiles: sourceFiles() }))(
+        RTE.local((c: Capabilities): Environment => ({
+          ...c,
+          config,
+          sourceFiles: sourceFiles(),
+        }))(
           pipe(
             timed("find the modules", discover),
             RTE.chain((files) => timed("parse", parse(files))),
             RTE.chain((modules) => timed("check", check(modules))),
-            RTE.chainFirst((modules) => timed("examples", checkExamples(modules))),
+            RTE.chainFirst((modules) =>
+              timed("examples", checkExamples(modules)),
+            ),
             RTE.chain((modules) =>
               pipe(
                 render(modules, registry),

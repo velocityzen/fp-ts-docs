@@ -13,19 +13,26 @@ const decode = (html: string): string =>
     .replace(/&#39;/g, "'")
     .replace(/&amp;/g, "&");
 
-test("the tokenizer loses nothing", () =>
+test("the tokenizer loses nothing", () => {
   hegel.test((tc) => {
     const source = anyText(tc);
-    expect(tokens(source).map((t) => t.text).join("")).toBe(source);
-  }));
+    expect(
+      tokens(source)
+        .map((t) => t.text)
+        .join(""),
+    ).toBe(source);
+  });
+});
 
-test("tokens are never empty", () =>
+test("tokens are never empty", () => {
   hegel.test((tc) => {
     expect(tokens(anyText(tc)).every((t) => t.text.length > 0)).toBe(true);
-  }));
+  });
+});
 
-test("highlighting only adds markup: its text is the source", () =>
+test("highlighting only adds markup: its text is the source", () => {
   hegel.test((tc) => {
     const source = anyText(tc);
     expect(decode(highlight(source))).toBe(source);
-  }));
+  });
+});

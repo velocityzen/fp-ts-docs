@@ -15,13 +15,20 @@ import { type Prepared, prepare, run, SIZES, silent } from "./support.ts";
 /** For stages that take seconds: a few timed runs after one to warm up. */
 const slow = { time: 0, iterations: 5, warmupTime: 0, warmupIterations: 1 };
 
-const only = (env: Environment, output: "html" | "markdown" | "json"): Environment => ({
+const only = (
+  env: Environment,
+  output: "html" | "markdown" | "json",
+): Environment => ({
   ...env,
   config: { ...env.config, outputs: [output] },
 });
 
 const libraries: Array<Prepared> = [];
-afterAll(() => libraries.forEach((library) => removeLibrary(library.root)));
+afterAll(() => {
+  libraries.forEach((library) => {
+    removeLibrary(library.root);
+  });
+});
 
 for (const [size, options] of Object.entries(SIZES)) {
   describe(`${size} library: ${options.modules} modules, ${options.modules * options.declarations} declarations`, async () => {
@@ -35,50 +42,90 @@ for (const [size, options] of Object.entries(SIZES)) {
           const config = await run(Docs.readConfig()(capabilities));
           await run(Docs.discover({ ...capabilities, config }));
         }),
-        bench("check", async () => void (await run(Docs.check(modules)(env)))),
-        bench("render html", async () => void (await run(Docs.render(modules)(only(env, "html"))))),
-        bench("render markdown", async () => void (await run(Docs.render(modules)(only(env, "markdown"))))),
-        bench("render json", async () => void (await run(Docs.render(modules)(only(env, "json"))))),
+        bench("check", async () => {
+          await run(Docs.check(modules)(env));
+        }),
+        bench("render html", async () => {
+          await run(Docs.render(modules)(only(env, "html")));
+        }),
+        bench("render markdown", async () => {
+          await run(Docs.render(modules)(only(env, "markdown")));
+        }),
+        bench("render json", async () => {
+          await run(Docs.render(modules)(only(env, "json")));
+        }),
       );
     });
 
     test("parse", async ({ bench }) => {
-      await bench("parse", async () => void (await run(Docs.parse(files)(env)))).run(slow);
+      await bench("parse", async () => {
+        await run(Docs.parse(files)(env));
+      }).run(slow);
     });
 
     test("write", async ({ bench }) => {
-      await bench("write every output", async () => void (await run(Docs.write(rendered)(env)))).run(slow);
+      await bench("write every output", async () => {
+        await run(Docs.write(rendered)(env));
+      }).run(slow);
     });
 
     test("generate", async ({ bench }) => {
-      const generate = Docs.generate({ overrides: { outputs: ["html", "markdown", "json"], runExamples: false } });
-      await bench("generate: every stage but the examples", async () => void (await run(generate(capabilities)))).run(slow);
+      const generate = Docs.generate({
+        overrides: {
+          outputs: ["html", "markdown", "json"],
+          runExamples: false,
+        },
+      });
+      await bench("generate: every stage but the examples", async () => {
+        await run(generate(capabilities));
+      }).run(slow);
     });
   });
 }
 
 describe("examples: 8 modules, about a fifth of 112 declarations with one", async () => {
   const root = writeLibrary({ modules: 8, declarations: 14, examples: 0.2 });
-  afterAll(() => removeLibrary(root));
-  const capabilities = { cwd: root, fileSystem: nodeFileSystem, logger: silent };
-  const config = await run(Docs.readConfig({ overrides: { outDir: NodePath.join(root, "docs") } })(capabilities));
+  afterAll(() => {
+    removeLibrary(root);
+  });
+  const capabilities = {
+    cwd: root,
+    fileSystem: nodeFileSystem,
+    logger: silent,
+  };
+  const config = await run(
+    Docs.readConfig({ overrides: { outDir: NodePath.join(root, "docs") } })(
+      capabilities,
+    ),
+  );
   // As in `generate`: the examples reuse the declaration files parsing read.
-  const env: Environment = { ...capabilities, config, sourceFiles: sourceFiles() };
+  const env: Environment = {
+    ...capabilities,
+    config,
+    sourceFiles: sourceFiles(),
+  };
   const modules = await run(Docs.parse(await run(Docs.discover(env)))(env));
-  const examples = async () => void (await run(checkExamples(modules)(env)));
+  const examples = async () => {
+    await run(checkExamples(modules)(env));
+  };
   const few = { time: 0, iterations: 3, warmupTime: 0, warmupIterations: 1 };
 
   test("examples", async ({ bench }) => {
     // From the project's folder, as the command line runs, examples run in worker threads; from elsewhere, in processes.
-    await bench("type-check and run the examples, in worker threads", async () => {
-      const previous = process.cwd();
-      process.chdir(root);
-      try {
-        await examples();
-      } finally {
-        process.chdir(previous);
-      }
-    }).run(few);
-    await bench("type-check and run the examples, in processes", examples).run(few);
+    await bench(
+      "type-check and run the examples, in worker threads",
+      async () => {
+        const previous = process.cwd();
+        process.chdir(root);
+        try {
+          await examples();
+        } finally {
+          process.chdir(previous);
+        }
+      },
+    ).run(few);
+    await bench("type-check and run the examples, in processes", examples).run(
+      few,
+    );
   });
 });

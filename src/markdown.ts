@@ -43,14 +43,19 @@ const fromOption = <A>(oa: O.Option<A>, f: (a: A) => string): Blocks =>
     ),
   );
 
-const examples = (d: M.Documentable): Blocks => pipe(d.examples, RA.flatMap((e) => ["**Example**", fence(e)]));
+const examples = (d: M.Documentable): Blocks =>
+  pipe(
+    d.examples,
+    RA.flatMap((e) => ["**Example**", fence(e)]),
+  );
 
-const since = (d: M.Documentable): Blocks => fromOption(d.since, (v) => `Added in v${v}`);
+const since = (d: M.Documentable): Blocks =>
+  fromOption(d.since, (v) => `Added in v${v}`);
 
-const signature = (format: (s: string) => string, signatures: ReadonlyArray<string>): Blocks => [
-  "**Signature**",
-  fence(signatures.map(format).join("\n")),
-];
+const signature = (
+  format: (s: string) => string,
+  signatures: ReadonlyArray<string>,
+): Blocks => ["**Signature**", fence(signatures.map(format).join("\n"))];
 
 const section = (
   heading: Heading,
@@ -69,11 +74,23 @@ const section = (
 });
 
 const printable = (p: M.Printable, format: (s: string) => string) => {
-  const main = section({ level: 2, text: Outline.printableHeading(p) }, p, Outline.signaturesOf(p), format);
+  const main = section(
+    { level: 2, text: Outline.printableHeading(p) },
+    p,
+    Outline.signaturesOf(p),
+    format,
+  );
   if (p._tag !== "Class") return main;
   const members = Outline.classMembers(p).map(({ kind, member }) =>
     section(
-      { level: 3, text: Outline.headingText(member.name, member.deprecated, O.some(`(${kind})`)) },
+      {
+        level: 3,
+        text: Outline.headingText(
+          member.name,
+          member.deprecated,
+          O.some(`(${kind})`),
+        ),
+      },
       member,
       Outline.signaturesOf(member),
       format,
@@ -86,8 +103,14 @@ const printable = (p: M.Printable, format: (s: string) => string) => {
 };
 
 /** Link text of a heading: the struck-through markers are kept, as markdown-toc did. */
-const tableOfContents = (headings: ReadonlyArray<Heading>, slug: (heading: string) => string): Blocks => {
-  const lines = headings.map(({ level, text }) => `${"  ".repeat(level - 1)}- [${text}](#${slug(text.replace(/~~/g, ""))})`);
+const tableOfContents = (
+  headings: ReadonlyArray<Heading>,
+  slug: (heading: string) => string,
+): Blocks => {
+  const lines = headings.map(
+    ({ level, text }) =>
+      `${"  ".repeat(level - 1)}- [${text}](#${slug(text.replace(/~~/g, ""))})`,
+  );
   return lines.length > 0 ? [lines.join("\n")] : [];
 };
 
@@ -101,22 +124,39 @@ const tableOfContents = (headings: ReadonlyArray<Heading>, slug: (heading: strin
  * @category printers
  * @since 0.1.0
  */
-export const printModule = (module: M.Module, order: number, options: FormatOptions): string => {
+export const printModule = (
+  module: M.Module,
+  order: number,
+  options: FormatOptions,
+): string => {
   const format = formatSignature(options);
   const slugs = slugger();
-  const overview = Outline.headingText(module.name, module.deprecated, O.some("overview"));
+  const overview = Outline.headingText(
+    module.name,
+    module.deprecated,
+    O.some("overview"),
+  );
   slugs.slug(overview.replace(/~~/g, ""));
 
   const content = Outline.categories(module).map((category) => {
     const items = category.items.map((p) => printable(p, format));
     return {
-      headings: [{ level: 1, text: category.name }, ...items.flatMap((i) => i.headings)],
+      headings: [
+        { level: 1, text: category.name },
+        ...items.flatMap((i) => i.headings),
+      ],
       blocks: [`# ${category.name}`, ...items.flatMap((i) => i.blocks)],
     };
   });
 
   const blocks: Blocks = [
-    ["---", `title: ${M.moduleTitle(module)}`, `nav_order: ${order}`, "parent: Modules", "---"].join("\n"),
+    [
+      "---",
+      `title: ${M.moduleTitle(module)}`,
+      `nav_order: ${order}`,
+      "parent: Modules",
+      "---",
+    ].join("\n"),
     `## ${overview}`,
     ...fromOption(module.description, (s) => s),
     ...examples(module),
@@ -140,10 +180,16 @@ export const printModule = (module: M.Module, order: number, options: FormatOpti
  * @since 0.1.0
  */
 export const modulePagePath = (config: Config, module: M.Module): string =>
-  NodePath.join(config.outDir, "modules", `${module.path.join(NodePath.sep)}.md`);
+  NodePath.join(
+    config.outDir,
+    "modules",
+    `${module.path.join(NodePath.sep)}.md`,
+  );
 
 const homepageHeader = (config: Config): string =>
-  config.projectHomepage.toLowerCase().includes("github") ? `${config.projectName} on GitHub` : "Homepage";
+  config.projectHomepage.toLowerCase().includes("github")
+    ? `${config.projectName} on GitHub`
+    : "Homepage";
 
 /**
  * Updates an existing `_config.yml` the way docs-ts did: the theme, search
@@ -190,7 +236,9 @@ const configYml: RTE.ReaderTaskEither<Environment, string, File> = (env) => {
       exists
         ? pipe(
             env.fileSystem.readFile(path),
-            TE.map((content) => File(path, updateConfigYml(content, env.config), true)),
+            TE.map((content) =>
+              File(path, updateConfigYml(content, env.config), true),
+            ),
           )
         : TE.right(File(path, newConfigYml(env.config), false)),
     ),
@@ -209,11 +257,18 @@ export const renderer: Renderer = {
       RTE.chainW((yml) =>
         RTE.asks((env: Environment) => {
           const { config, cwd } = env;
-          const options = { printWidth: config.printWidth, singleQuote: config.singleQuote };
+          const options = {
+            printWidth: config.printWidth,
+            singleQuote: config.singleQuote,
+          };
           return {
             clean: [NodePath.join(config.outDir, "**", "*.ts.md")],
             files: [
-              File(NodePath.resolve(cwd, config.outDir, "index.md"), "---\ntitle: Home\nnav_order: 1\n---\n", false),
+              File(
+                NodePath.resolve(cwd, config.outDir, "index.md"),
+                "---\ntitle: Home\nnav_order: 1\n---\n",
+                false,
+              ),
               File(
                 NodePath.resolve(cwd, config.outDir, "modules", "index.md"),
                 "---\ntitle: Modules\nhas_children: true\npermalink: /docs/modules\nnav_order: 2\n---",
@@ -221,7 +276,11 @@ export const renderer: Renderer = {
               ),
               yml,
               ...Outline.navigation(modules).map(({ module, order }) =>
-                File(NodePath.resolve(cwd, modulePagePath(config, module)), printModule(module, order, options), true),
+                File(
+                  NodePath.resolve(cwd, modulePagePath(config, module)),
+                  printModule(module, order, options),
+                  true,
+                ),
               ),
             ],
           };

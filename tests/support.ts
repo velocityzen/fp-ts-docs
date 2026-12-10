@@ -11,10 +11,12 @@ import type * as M from "../src/model.ts";
 import { parseFiles } from "../src/parser.ts";
 import { compilerOptions, createProject } from "../src/typescript.ts";
 
-export const fixture = (name: string): string => NodePath.join(import.meta.dirname, "fixtures", name);
+export const fixture = (name: string): string =>
+  NodePath.join(import.meta.dirname, "fixtures", name);
 
 export const right = <A>(either: E.Either<unknown, A>): A => {
-  if (E.isLeft(either)) throw new Error(`expected Right, got Left: ${String(either.left)}`);
+  if (E.isLeft(either))
+    throw new Error(`expected Right, got Left: ${String(either.left)}`);
   return either.right;
 };
 
@@ -23,24 +25,39 @@ export const left = <E>(either: E.Either<E, unknown>): E => {
   return either.left;
 };
 
-export const run = <A>(task: TE.TaskEither<string, A>): Promise<E.Either<string, A>> => task();
+export const run = <A>(
+  task: TE.TaskEither<string, A>,
+): Promise<E.Either<string, A>> => task();
 
-export const temporaryDirectory = (): string => fs.mkdtempSync(NodePath.join(os.tmpdir(), "fp-ts-docs-test-"));
+export const temporaryDirectory = (): string =>
+  fs.mkdtempSync(NodePath.join(os.tmpdir(), "fp-ts-docs-test-"));
 
 /** The modules of a fixture's `src`, parsed with its tsconfig. */
-export const parseFixture = (name: string, exclude: ReadonlyArray<string> = []): ReadonlyArray<M.Module> => {
+export const parseFixture = (
+  name: string,
+  exclude: ReadonlyArray<string> = [],
+): ReadonlyArray<M.Module> => {
   const cwd = fixture(name);
   const files = fs
     .globSync("src/**/*.ts", { cwd })
     .filter((file) => !exclude.includes(file))
     .map((file) => NodePath.join(cwd, file));
-  const options = right(compilerOptions(cwd, "tsconfig.json", { strict: true }, {}));
+  const options = right(
+    compilerOptions(cwd, "tsconfig.json", { strict: true }, {}),
+  );
   return right(parseFiles(createProject(files, options), cwd, "src", files));
 };
 
-export const environment = (name: string, overrides: Config.ConfigFile = {}) => {
+export const environment = (
+  name: string,
+  overrides: Config.ConfigFile = {},
+) => {
   const cwd = fixture(name);
-  const pkg = right(Config.decodePackageJson(JSON.parse(fs.readFileSync(NodePath.join(cwd, "package.json"), "utf8"))));
+  const pkg = right(
+    Config.decodePackageJson(
+      JSON.parse(fs.readFileSync(NodePath.join(cwd, "package.json"), "utf8")),
+    ),
+  );
   const logger = memoryLogger();
   const env: Environment = {
     cwd,
@@ -51,7 +68,10 @@ export const environment = (name: string, overrides: Config.ConfigFile = {}) => 
   return { env, logger };
 };
 
-export const moduleNamed = (modules: ReadonlyArray<M.Module>, name: string): M.Module => {
+export const moduleNamed = (
+  modules: ReadonlyArray<M.Module>,
+  name: string,
+): M.Module => {
   const module = modules.find((m) => m.name === name);
   if (module === undefined) throw new Error(`no module ${name}`);
   return module;

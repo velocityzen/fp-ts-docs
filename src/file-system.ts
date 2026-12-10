@@ -30,7 +30,11 @@ export interface File {
  * @category constructors
  * @since 0.1.0
  */
-export const File = (path: string, content: string, overwrite: boolean): File => ({ path, content, overwrite });
+export const File = (
+  path: string,
+  content: string,
+  overwrite: boolean,
+): File => ({ path, content, overwrite });
 
 /**
  * @category model
@@ -38,14 +42,22 @@ export const File = (path: string, content: string, overwrite: boolean): File =>
  */
 export interface FileSystem {
   readonly readFile: (path: string) => TE.TaskEither<string, string>;
-  readonly writeFile: (path: string, content: string) => TE.TaskEither<string, void>;
+  readonly writeFile: (
+    path: string,
+    content: string,
+  ) => TE.TaskEither<string, void>;
   readonly exists: (path: string) => TE.TaskEither<string, boolean>;
   /** Deletes the files matching a glob, relative to `cwd`. */
-  readonly remove: (cwd: string, pattern: string) => TE.TaskEither<string, void>;
+  readonly remove: (
+    cwd: string,
+    pattern: string,
+  ) => TE.TaskEither<string, void>;
   /** Deletes a directory and what it holds. */
   readonly removeDirectory: (path: string) => TE.TaskEither<string, void>;
   /** Creates a fresh directory in the system's temporary folder; its real path. */
-  readonly makeTemporaryDirectory: (prefix: string) => TE.TaskEither<string, string>;
+  readonly makeTemporaryDirectory: (
+    prefix: string,
+  ) => TE.TaskEither<string, string>;
   /** Files matching a glob relative to `cwd`, minus `exclude` globs. Paths are relative, with `/`. */
   readonly search: (
     cwd: string,
@@ -54,10 +66,12 @@ export interface FileSystem {
   ) => TE.TaskEither<string, ReadonlyArray<string>>;
 }
 
-const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+const message = (e: unknown): string =>
+  e instanceof Error ? e.message : String(e);
 
 /** One promise-returning call, as a `TaskEither` with the error's message. */
-const attempt = <A>(f: () => Promise<A>): TE.TaskEither<string, A> => TE.tryCatch(f, message);
+const attempt = <A>(f: () => Promise<A>): TE.TaskEither<string, A> =>
+  TE.tryCatch(f, message);
 
 /**
  * Whether a relative path matches any of the globs. A leading `./` on either
@@ -70,14 +84,20 @@ export const isExcluded =
   (exclude: ReadonlyArray<string>) =>
   (path: string): boolean => {
     const normalized = toPosix(path).replace(/^\.\//, "");
-    return exclude.some((pattern) => NodePath.posix.matchesGlob(normalized, toPosix(pattern).replace(/^\.\//, "")));
+    return exclude.some((pattern) =>
+      NodePath.posix.matchesGlob(
+        normalized,
+        toPosix(pattern).replace(/^\.\//, ""),
+      ),
+    );
   };
 
 /**
  * @category utils
  * @since 0.1.0
  */
-export const toPosix = (path: string): string => path.split(NodePath.sep).join("/");
+export const toPosix = (path: string): string =>
+  path.split(NodePath.sep).join("/");
 
 /**
  * The file system of the machine.
@@ -89,17 +109,31 @@ export const nodeFileSystem: FileSystem = {
   readFile: (path) => attempt(() => fs.promises.readFile(path, "utf8")),
   writeFile: (path, content) =>
     pipe(
-      attempt(() => fs.promises.mkdir(NodePath.dirname(path), { recursive: true })),
-      TE.chain(() => attempt(() => fs.promises.writeFile(path, content, "utf8"))),
+      attempt(() =>
+        fs.promises.mkdir(NodePath.dirname(path), { recursive: true }),
+      ),
+      TE.chain(() =>
+        attempt(() => fs.promises.writeFile(path, content, "utf8")),
+      ),
     ),
-  exists: (path) => TE.fromEither(E.tryCatch(() => fs.existsSync(path), message)),
+  exists: (path) =>
+    TE.fromEither(E.tryCatch(() => fs.existsSync(path), message)),
   remove: (cwd, pattern) =>
     pipe(
-      TE.fromEither(E.tryCatch(() => fs.globSync(toPosix(pattern), { cwd }), message)),
-      TE.chain(TE.traverseSeqArray((file) => attempt(() => fs.promises.rm(NodePath.resolve(cwd, file), { force: true })))),
+      TE.fromEither(
+        E.tryCatch(() => fs.globSync(toPosix(pattern), { cwd }), message),
+      ),
+      TE.chain(
+        TE.traverseSeqArray((file) =>
+          attempt(() =>
+            fs.promises.rm(NodePath.resolve(cwd, file), { force: true }),
+          ),
+        ),
+      ),
       TE.asUnit,
     ),
-  removeDirectory: (path) => attempt(() => fs.promises.rm(path, { recursive: true, force: true })),
+  removeDirectory: (path) =>
+    attempt(() => fs.promises.rm(path, { recursive: true, force: true })),
   makeTemporaryDirectory: (prefix) =>
     pipe(
       attempt(() => fs.promises.mkdtemp(NodePath.join(os.tmpdir(), prefix))),
@@ -113,7 +147,10 @@ export const nodeFileSystem: FileSystem = {
           files,
           RA.map(toPosix),
           RA.filter((file) => !isExcluded(exclude)(file)),
-          RA.sort({ compare: (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0), equals: (a, b) => a === b }),
+          RA.sort({
+            compare: (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0),
+            equals: (a, b) => a === b,
+          }),
         ),
       ),
       TE.fromEither,
@@ -131,7 +168,9 @@ export const writeAll =
   (files: ReadonlyArray<File>): TE.TaskEither<string, void> =>
     pipe(
       AIE.fromIterable<File, string>(files),
-      AIE.flatMapTaskEither((file) => fileSystem.writeFile(file.path, file.content)),
+      AIE.flatMapTaskEither((file) =>
+        fileSystem.writeFile(file.path, file.content),
+      ),
       AIE.toArrayLimited(concurrency),
       TE.map(() => undefined),
     );

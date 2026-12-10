@@ -7,7 +7,8 @@ import type * as hegel from "@hegeldev/hegel";
 import * as gs from "@hegeldev/hegel/generators";
 import { ts } from "../../src/typescript.ts";
 
-export const pick = <A>(tc: hegel.TestCase, values: ReadonlyArray<A>): A => tc.draw(gs.sampledFrom([...values]));
+export const pick = <A>(tc: hegel.TestCase, values: ReadonlyArray<A>): A =>
+  tc.draw(gs.sampledFrom([...values]));
 export const count = (tc: hegel.TestCase, min: number, max: number): number =>
   tc.draw(gs.integers({ minValue: min, maxValue: max }));
 export const chance = (tc: hegel.TestCase): boolean => tc.draw(gs.booleans());
@@ -19,34 +20,174 @@ export const chance = (tc: hegel.TestCase): boolean => tc.draw(gs.booleans());
 /** Pieces of TypeScript, Markdown, HTML and awkward Unicode, so random text hits the interesting cases. */
 export const FRAGMENTS = [
   // TypeScript
-  "a", "Foo", "x1", "_", "$", "<", ">", "(", ")", "{", "}", "[", "]", "=>", "=", "|", "&", "?", ":", ";", ",", ".",
-  "...", "'", '"', "`", "${", "}`", "/", "*", "**", "//", "/*", "*/", "/**", "\\", "\\'", '\\"', "\\u{1F600}", "1",
-  "0x1f", "1_000n", "1.5e3", "-1", "const", "type", "export", "declare", "extends", "keyof", "infer", "typeof",
-  "readonly", "new", "abstract", "asserts", "is", "unique symbol", "@", "#private", "?.", "??", "!",
+  "a",
+  "Foo",
+  "x1",
+  "_",
+  "$",
+  "<",
+  ">",
+  "(",
+  ")",
+  "{",
+  "}",
+  "[",
+  "]",
+  "=>",
+  "=",
+  "|",
+  "&",
+  "?",
+  ":",
+  ";",
+  ",",
+  ".",
+  "...",
+  "'",
+  '"',
+  "`",
+  "${",
+  "}`",
+  "/",
+  "*",
+  "**",
+  "//",
+  "/*",
+  "*/",
+  "/**",
+  "\\",
+  "\\'",
+  '\\"',
+  "\\u{1F600}",
+  "1",
+  "0x1f",
+  "1_000n",
+  "1.5e3",
+  "-1",
+  "const",
+  "type",
+  "export",
+  "declare",
+  "extends",
+  "keyof",
+  "infer",
+  "typeof",
+  "readonly",
+  "new",
+  "abstract",
+  "asserts",
+  "is",
+  "unique symbol",
+  "@",
+  "#private",
+  "?.",
+  "??",
+  "!",
   // Markdown and HTML
-  "#", "-", "+", "~", "~~", "_x_", "*x*", "**x**", "<b>", "</b>", "<script>", "</script>", "<!--", "-->", "]]>",
-  "&amp;", "&#39;", "&#x27;", "&", "[a](b)", "[a][r]", "[r]: https://r.dev", "![i](s)", "<https://a.dev>",
-  "https://b.dev", "javascript:alert(1)", "```", "```ts", "~~~", "> ", "- ", "* ", "1. ", "| a |", "|---|", ":--",
-  "    ", "  \n", "---", "===", "\\*", "<p align=\"center\">",
+  "#",
+  "-",
+  "+",
+  "~",
+  "~~",
+  "_x_",
+  "*x*",
+  "**x**",
+  "<b>",
+  "</b>",
+  "<script>",
+  "</script>",
+  "<!--",
+  "-->",
+  "]]>",
+  "&amp;",
+  "&#39;",
+  "&#x27;",
+  "&",
+  "[a](b)",
+  "[a][r]",
+  "[r]: https://r.dev",
+  "![i](s)",
+  "<https://a.dev>",
+  "https://b.dev",
+  "javascript:alert(1)",
+  "```",
+  "```ts",
+  "~~~",
+  "> ",
+  "- ",
+  "* ",
+  "1. ",
+  "| a |",
+  "|---|",
+  ":--",
+  "    ",
+  "  \n",
+  "---",
+  "===",
+  "\\*",
+  '<p align="center">',
   // whitespace and line breaks
-  " ", "  ", "\t", "\n", "\n\n", "\r\n", "\r", "\u2028", "\u2029", "\u00a0", "\u3000", "\u000b", "\f",
+  " ",
+  "  ",
+  "\t",
+  "\n",
+  "\n\n",
+  "\r\n",
+  "\r",
+  "\u2028",
+  "\u2029",
+  "\u00a0",
+  "\u3000",
+  "\u000b",
+  "\f",
   // awkward Unicode
-  "\u0000", "\ufeff", "\u200b", "\u200d", "\u202e", "e\u0301", "é", "ß", "İ", "ﬁ", "Ω", "😀", "👩‍👩‍👧", "🇺🇦", "\ud800",
-  "\udfff", "\uffff", "𝔘", "ǅ",
+  "\u0000",
+  "\ufeff",
+  "\u200b",
+  "\u200d",
+  "\u202e",
+  "e\u0301",
+  "é",
+  "ß",
+  "İ",
+  "ﬁ",
+  "Ω",
+  "😀",
+  "👩‍👩‍👧",
+  "🇺🇦",
+  "\ud800",
+  "\udfff",
+  "\uffff",
+  "𝔘",
+  "ǅ",
 ];
 
 /** Short random text built from `FRAGMENTS` and arbitrary characters. */
 export const soup = (tc: hegel.TestCase, maxSize = 40): string =>
-  tc.draw(gs.arrays(gs.oneOf(gs.sampledFrom(FRAGMENTS), gs.text({ maxSize: 3 })), { maxSize })).join("");
+  tc
+    .draw(
+      gs.arrays(gs.oneOf(gs.sampledFrom(FRAGMENTS), gs.text({ maxSize: 3 })), {
+        maxSize,
+      }),
+    )
+    .join("");
 
 /** UTF-16 code units, lone surrogates included: strings no Unicode generator makes. */
 const codeUnits = (tc: hegel.TestCase, maxSize: number): string =>
-  String.fromCharCode(...tc.draw(gs.arrays(gs.integers({ minValue: 0, maxValue: 0xffff }), { maxSize })));
+  String.fromCharCode(
+    ...tc.draw(
+      gs.arrays(gs.integers({ minValue: 0, maxValue: 0xffff }), { maxSize }),
+    ),
+  );
 
 /** One short motif repeated many times (`*a*a*a`, `[[[[`, `- - - -`), the shape that breaks regular expressions. */
 const repeated = (tc: hegel.TestCase, maxLength: number): string => {
   const motif = soup(tc, 4) || "(";
-  return motif.repeat(count(tc, 1, Math.max(1, Math.floor(maxLength / motif.length)))) + soup(tc, 3);
+  return (
+    motif.repeat(
+      count(tc, 1, Math.max(1, Math.floor(maxLength / motif.length))),
+    ) + soup(tc, 3)
+  );
 };
 
 /** Any string at all: structured fragments, any Unicode, raw code units, repetitions or nothing. */
@@ -61,16 +202,17 @@ export const anyText = (tc: hegel.TestCase, maxLength = 2000): string => {
     case 3:
       return repeated(tc, maxLength);
     case 4:
-      return Array.from({ length: count(tc, 1, 4) }, () => (chance(tc) ? soup(tc, 20) : tc.draw(gs.text({ maxSize: 40 })))).join(
-        pick(tc, ["\n", "\r\n", " ", ""]),
-      );
+      return Array.from({ length: count(tc, 1, 4) }, () =>
+        chance(tc) ? soup(tc, 20) : tc.draw(gs.text({ maxSize: 40 })),
+      ).join(pick(tc, ["\n", "\r\n", " ", ""]));
     default:
       return "";
   }
 };
 
 /** Text that cannot end a block comment. */
-export const commentSafe = (text: string): string => text.replace(/\*\//g, "* /");
+export const commentSafe = (text: string): string =>
+  text.replace(/\*\//g, "* /");
 
 // -------------------------------------------------------------------------------------
 // TypeScript
@@ -79,16 +221,62 @@ export const commentSafe = (text: string): string => text.replace(/\*\//g, "* /"
 /** Identifiers: plain, Unicode, `$` and `_`, very long, and names that clash with object keys. */
 export const identifier = (tc: hegel.TestCase): string =>
   pick(tc, [
-    "A", "B", "a", "map", "Option", "Either", "AsyncIterable", "ReadonlyArray", "ALongTypeNameThatForcesBreaks",
-    "aVeryLongParameterNameIndeed", "$", "_", "$dollar", "_private", "café", "ñandú", "Ωmega", "𝔘nicode", "x1",
-    "constructor", "__proto__", "toString", "hasOwnProperty", "valueOf", "prototype",
+    "A",
+    "B",
+    "a",
+    "map",
+    "Option",
+    "Either",
+    "AsyncIterable",
+    "ReadonlyArray",
+    "ALongTypeNameThatForcesBreaks",
+    "aVeryLongParameterNameIndeed",
+    "$",
+    "_",
+    "$dollar",
+    "_private",
+    "café",
+    "ñandú",
+    "Ωmega",
+    "𝔘nicode",
+    "x1",
+    "constructor",
+    "__proto__",
+    "toString",
+    "hasOwnProperty",
+    "valueOf",
+    "prototype",
     "an_identifier_that_is_much_longer_than_any_reasonable_name_would_ever_be",
   ]);
 
 const stringLiteral = (tc: hegel.TestCase): string =>
-  pick(tc, ["'a'", '"b"', "''", "'it\\'s'", '"say \\"hi\\""', "'\\n\\t'", "'é😀'", "'\\u{1F600}'", "'a\\\\'", "\"'\"", "'\"'"]);
+  pick(tc, [
+    "'a'",
+    '"b"',
+    "''",
+    "'it\\'s'",
+    '"say \\"hi\\""',
+    "'\\n\\t'",
+    "'é😀'",
+    "'\\u{1F600}'",
+    "'a\\\\'",
+    '"\'"',
+    "'\"'",
+  ]);
 
-const numberLiteral = (tc: hegel.TestCase): string => pick(tc, ["0", "1", "-1", "1.5", "1e3", "0x1F", "0b101", "1_000", "10n", "-0"]);
+const numberLiteral = (tc: hegel.TestCase): string =>
+  pick(tc, [
+    "0",
+    "1",
+    "-1",
+    "1.5",
+    "1e3",
+    "0x1F",
+    "0b101",
+    "1_000",
+    "10n",
+    "-0",
+  ]);
 
 interface Type {
   readonly text: string;
@@ -103,8 +291,10 @@ const wrapped = (t: Type): string => (t.loose ? `(${t.text})` : t.text);
 const typeParameters = (tc: hegel.TestCase, depth: number): string => {
   if (!chance(tc)) return "";
   const parameters = Array.from({ length: count(tc, 1, 3) }, (_, i) => {
-    const name = ["A", "B", "C"][i] as string;
-    const constraint = chance(tc) ? ` extends ${typeOf(tc, depth - 1).text}` : "";
+    const name = ["A", "B", "C"][i] ?? "A";
+    const constraint = chance(tc)
+      ? ` extends ${typeOf(tc, depth - 1).text}`
+      : "";
     const fallback = chance(tc) ? ` = ${typeOf(tc, depth - 1).text}` : "";
     return `${chance(tc) ? "const " : ""}${name}${constraint}${fallback}`;
   });
@@ -152,7 +342,26 @@ const typeOf = (tc: hegel.TestCase, depth: number): Type => {
   const inner = () => typeOf(tc, depth - 1);
   switch (kind) {
     case 0:
-      return tight(pick(tc, ["A", "B", "string", "number", "boolean", "bigint", "symbol", "object", "never", "unknown", "any", "void", "undefined", "null", "this", "true"]));
+      return tight(
+        pick(tc, [
+          "A",
+          "B",
+          "string",
+          "number",
+          "boolean",
+          "bigint",
+          "symbol",
+          "object",
+          "never",
+          "unknown",
+          "any",
+          "void",
+          "undefined",
+          "null",
+          "this",
+          "true",
+        ]),
+      );
     case 1:
       return tight(stringLiteral(tc));
     case 2:
@@ -160,42 +369,70 @@ const typeOf = (tc: hegel.TestCase, depth: number): Type => {
     case 3:
       return tight(identifier(tc));
     case 4:
-      return tight(`${identifier(tc)}<${Array.from({ length: count(tc, 1, 3) }, () => inner().text).join(", ")}>`);
+      return tight(
+        `${identifier(tc)}<${Array.from({ length: count(tc, 1, 3) }, () => inner().text).join(", ")}>`,
+      );
     case 5:
-      return tight(`${identifier(tc)}.${identifier(tc)}${chance(tc) ? `.${identifier(tc)}` : ""}`);
+      return tight(
+        `${identifier(tc)}.${identifier(tc)}${chance(tc) ? `.${identifier(tc)}` : ""}`,
+      );
     case 6:
     case 7:
-      return loose(`${typeParameters(tc, depth)}(${parameters(tc, depth)}) => ${inner().text}`);
+      return loose(
+        `${typeParameters(tc, depth)}(${parameters(tc, depth)}) => ${inner().text}`,
+      );
     case 8:
-      return loose(`${chance(tc) ? "abstract " : ""}new ${typeParameters(tc, depth)}(${parameters(tc, depth)}) => ${inner().text}`);
+      return loose(
+        `${chance(tc) ? "abstract " : ""}new ${typeParameters(tc, depth)}(${parameters(tc, depth)}) => ${inner().text}`,
+      );
     case 9:
-      return loose(`(${identifier(tc)}: unknown) => ${chance(tc) ? "asserts " : ""}${identifier(tc)} is ${inner().text}`);
+      return loose(
+        `(${identifier(tc)}: unknown) => ${chance(tc) ? "asserts " : ""}${identifier(tc)} is ${inner().text}`,
+      );
     case 10: {
-      const members = Array.from({ length: count(tc, 0, 4) }, (_, i) => member(tc, depth, i));
+      const members = Array.from({ length: count(tc, 0, 4) }, (_, i) =>
+        member(tc, depth, i),
+      );
       return tight(`{ ${members.join(pick(tc, ["; ", ", "]))} }`);
     }
     case 11:
     case 12:
-      return loose(Array.from({ length: count(tc, 2, 4) }, () => wrapped(inner())).join(" | "));
+      return loose(
+        Array.from({ length: count(tc, 2, 4) }, () => wrapped(inner())).join(
+          " | ",
+        ),
+      );
     case 13:
-      return loose(Array.from({ length: count(tc, 2, 3) }, () => wrapped(inner())).join(" & "));
+      return loose(
+        Array.from({ length: count(tc, 2, 3) }, () => wrapped(inner())).join(
+          " & ",
+        ),
+      );
     case 14:
       return loose(`${chance(tc) ? "readonly " : ""}${wrapped(inner())}[]`);
     case 15: {
       const elements = Array.from({ length: count(tc, 0, 4) }, (_, i) => {
-        const named = chance(tc) ? `${identifier(tc)}${i}${chance(tc) ? "?" : ""}: ` : "";
-        return chance(tc) && i > 0 ? `...${named}${wrapped(inner())}[]` : `${named}${inner().text}`;
+        const named = chance(tc)
+          ? `${identifier(tc)}${i}${chance(tc) ? "?" : ""}: `
+          : "";
+        return chance(tc) && i > 0
+          ? `...${named}${wrapped(inner())}[]`
+          : `${named}${inner().text}`;
       });
       return tight(`[${elements.join(", ")}]`);
     }
     case 16:
-      return loose(`${wrapped(inner())} extends ${wrapped(inner())} ? ${chance(tc) ? `infer ${identifier(tc)}` : inner().text} : ${inner().text}`);
+      return loose(
+        `${wrapped(inner())} extends ${wrapped(inner())} ? ${chance(tc) ? `infer ${identifier(tc)}` : inner().text} : ${inner().text}`,
+      );
     case 17:
       return tight(
         `{ ${pick(tc, ["", "readonly ", "-readonly ", "+readonly "])}[K in ${chance(tc) ? `keyof ${wrapped(inner())}` : inner().text}${chance(tc) ? ` as ${inner().text}` : ""}]${pick(tc, ["", "?", "-?", "+?"])}: ${inner().text} }`,
       );
     case 18:
-      return tight(`${wrapped(inner())}[${pick(tc, [stringLiteral(tc), "number", "K", inner().text])}]`);
+      return tight(
+        `${wrapped(inner())}[${pick(tc, [stringLiteral(tc), "number", "K", inner().text])}]`,
+      );
     case 19:
       return loose(
         pick(tc, [
@@ -212,19 +449,25 @@ const typeOf = (tc: hegel.TestCase, depth: number): Type => {
         ]).replace(/^asserts this$/, "this"),
       );
     case 20:
-      return tight(`\`${pick(tc, ["", "prefix-", "é😀"])}\${${inner().text}}${pick(tc, ["", "-suffix", "\\`"])}\``);
+      return tight(
+        `\`${pick(tc, ["", "prefix-", "é😀"])}\${${inner().text}}${pick(tc, ["", "-suffix", "\\`"])}\``,
+      );
     case 21:
       return tight(`(${inner().text})`);
     default: {
       // A comment changes nothing: the type keeps its own precedence.
       const t = inner();
-      return { text: `/* ${commentSafe(soup(tc, 4))} */ ${t.text}`, loose: t.loose };
+      return {
+        text: `/* ${commentSafe(soup(tc, 4))} */ ${t.text}`,
+        loose: t.loose,
+      };
     }
   }
 };
 
 /** A type expression: any of TypeScript's type syntax, nested up to `depth`. */
-export const typeExpression = (tc: hegel.TestCase, depth: number): string => typeOf(tc, depth).text;
+export const typeExpression = (tc: hegel.TestCase, depth: number): string =>
+  typeOf(tc, depth).text;
 
 /** A declaration's signature, as the parser produces them, or source text as written. */
 export const signature = (tc: hegel.TestCase): string => {
@@ -236,8 +479,13 @@ export const signature = (tc: hegel.TestCase): string => {
     case 1:
       return `export type ${name}${typeParameters(tc, 2)} = ${type()};`;
     case 2: {
-      const heritage = chance(tc) ? ` extends ${identifier(tc)}<A>, ${identifier(tc)}` : "";
-      const members = Array.from({ length: count(tc, 0, 4) }, (_, i) => `  ${member(tc, 2, i)};`);
+      const heritage = chance(tc)
+        ? ` extends ${identifier(tc)}<A>, ${identifier(tc)}`
+        : "";
+      const members = Array.from(
+        { length: count(tc, 0, 4) },
+        (_, i) => `  ${member(tc, 2, i)};`,
+      );
       return `export interface ${name}${typeParameters(tc, 2)}${heritage} {\n${members.join("\n")}\n}`;
     }
     case 3:
@@ -254,14 +502,25 @@ export const signature = (tc: hegel.TestCase): string => {
 };
 
 /** Class members only parse inside a class. */
-const parsable = (source: string): string => (/^static\s/.test(source) ? `declare class Holder {\n${source}\n}` : source);
+const parsable = (source: string): string =>
+  /^static\s/.test(source) ? `declare class Holder {\n${source}\n}` : source;
 
 const parse = (source: string): ts.SourceFile =>
-  ts.createSourceFile("signature.ts", parsable(source), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  ts.createSourceFile(
+    "signature.ts",
+    parsable(source),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS,
+  );
 
 /** Whether TypeScript reads the signature without a syntax error. */
 export const parsesCleanly = (source: string): boolean =>
-  (parse(source) as unknown as { readonly parseDiagnostics: ReadonlyArray<unknown> }).parseDiagnostics.length === 0;
+  (
+    parse(source) as unknown as {
+      readonly parseDiagnostics: ReadonlyArray<unknown>;
+    }
+  ).parseDiagnostics.length === 0;
 
 /**
  * The syntax tree TypeScript reads from a signature, as text: node kinds,
@@ -271,10 +530,15 @@ export const parsesCleanly = (source: string): boolean =>
 export const shape = (source: string): string => {
   const parts: Array<string> = [];
   const visit = (node: ts.Node): void => {
-    if (ts.isParenthesizedTypeNode(node)) return visit(node.type);
-    parts.push(ts.SyntaxKind[node.kind] as string);
-    if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) parts.push(`=${node.text}`);
-    else if (ts.isLiteralExpression(node) || ts.isTemplateLiteralToken(node)) parts.push(`=${JSON.stringify(node.text)}`);
+    if (ts.isParenthesizedTypeNode(node)) {
+      visit(node.type);
+      return;
+    }
+    parts.push(ts.SyntaxKind[node.kind]);
+    if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node))
+      parts.push(`=${node.text}`);
+    else if (ts.isLiteralExpression(node) || ts.isTemplateLiteralToken(node))
+      parts.push(`=${JSON.stringify(node.text)}`);
     parts.push("(");
     ts.forEachChild(node, visit);
     parts.push(")");

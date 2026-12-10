@@ -78,15 +78,26 @@ const punctuators: ReadonlyArray<string> = [
 ];
 
 /** The punctuators by their first character, longest first as in the list. */
-const punctuatorsByFirst: ReadonlyMap<string, ReadonlyArray<string>> = punctuators.reduce((map, p) => {
+const punctuatorsByFirst: ReadonlyMap<
+  string,
+  ReadonlyArray<string>
+> = punctuators.reduce((map, p) => {
   map.set(p.charAt(0), [...(map.get(p.charAt(0)) ?? []), p]);
   return map;
 }, new Map<string, Array<string>>());
 
-const isNewline = (ch: string): boolean => ch === "\n" || ch === "\r" || ch === "\u2028" || ch === "\u2029";
+const isNewline = (ch: string): boolean =>
+  ch === "\n" || ch === "\r" || ch === "\u2028" || ch === "\u2029";
 const isSpace = (ch: string): boolean => {
   const code = ch.charCodeAt(0);
-  return code === 0x20 || code === 0x09 || code === 0x0b || code === 0x0c || code === 0xa0 || code === 0xfeff;
+  return (
+    code === 0x20 ||
+    code === 0x09 ||
+    code === 0x0b ||
+    code === 0x0c ||
+    code === 0xa0 ||
+    code === 0xfeff
+  );
 };
 
 const isDigit = (ch: string): boolean => {
@@ -94,18 +105,28 @@ const isDigit = (ch: string): boolean => {
   return code >= 0x30 && code <= 0x39;
 };
 
-const isAsciiLetter = (code: number): boolean => (code >= 0x61 && code <= 0x7a) || (code >= 0x41 && code <= 0x5a);
+const isAsciiLetter = (code: number): boolean =>
+  (code >= 0x61 && code <= 0x7a) || (code >= 0x41 && code <= 0x5a);
 
 // ASCII is decided by character code; the Unicode classes are tested only beyond it.
 const isIdentifierStart = (ch: string): boolean => {
   const code = ch.charCodeAt(0);
-  if (code < 0x80) return isAsciiLetter(code) || code === 0x24 || code === 0x5f || code === 0x23;
+  if (code < 0x80)
+    return (
+      isAsciiLetter(code) || code === 0x24 || code === 0x5f || code === 0x23
+    );
   return /^[\p{L}\p{Nl}]$/u.test(ch);
 };
 
 const isIdentifierPart = (ch: string): boolean => {
   const code = ch.charCodeAt(0);
-  if (code < 0x80) return isAsciiLetter(code) || (code >= 0x30 && code <= 0x39) || code === 0x24 || code === 0x5f;
+  if (code < 0x80)
+    return (
+      isAsciiLetter(code) ||
+      (code >= 0x30 && code <= 0x39) ||
+      code === 0x24 ||
+      code === 0x5f
+    );
   return /^[\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}\u200c\u200d]$/u.test(ch);
 };
 
@@ -115,7 +136,8 @@ const isHighSurrogate = (ch: string): boolean => {
 };
 
 /** Read at `lastIndex`, without slicing the source. */
-const numberPattern = /(?:0[xX][\da-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d+)?)n?/y;
+const numberPattern =
+  /(?:0[xX][\da-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d+)?)n?/y;
 
 const numberLength = (source: string, start: number): number => {
   numberPattern.lastIndex = start;
@@ -143,7 +165,8 @@ const scanTemplate = (source: string, start: number): number => {
     const ch = source.charAt(i);
     if (ch === "\\") i += 2;
     else if (ch === "`") return i + 1;
-    else if (ch === "$" && source.charAt(i + 1) === "{") i = scanBraces(source, i + 1);
+    else if (ch === "$" && source.charAt(i + 1) === "{")
+      i = scanBraces(source, i + 1);
     else i += 1;
   }
   return source.length;
@@ -177,9 +200,10 @@ const scanRegExp = (source: string, start: number): number | undefined => {
     const ch = source.charAt(i);
     if (isNewline(ch)) return undefined;
     if (ch === "\\") i += 2;
-    else if (ch === "[") (inClass = true), (i += 1);
-    else if (ch === "]") (inClass = false), (i += 1);
-    else if (ch === "/" && !inClass) {
+    else if (ch === "[" || ch === "]") {
+      inClass = ch === "[";
+      i += 1;
+    } else if (ch === "/" && !inClass) {
       i += 1;
       while (i < source.length && /[a-z]/.test(source.charAt(i))) i += 1;
       return i;
@@ -199,7 +223,9 @@ const regExpAllowedAfter = (previous: Token | undefined): boolean => {
     case "regexp":
       return false;
     case "keyword":
-      return !["this", "super", "true", "false", "null", "undefined"].includes(previous.text);
+      return !["this", "super", "true", "false", "null", "undefined"].includes(
+        previous.text,
+      );
     case "punctuation":
       return ![")", "]", "}"].includes(previous.text);
     default:
@@ -250,25 +276,36 @@ export function* tokenize(source: string): Generator<Token> {
       kind = "number";
     } else if (isIdentifierStart(ch)) {
       end = i + 1;
-      while (end < source.length && isIdentifierPart(source.charAt(end))) end += 1;
+      while (end < source.length && isIdentifierPart(source.charAt(end)))
+        end += 1;
       kind = keywords.has(source.slice(i, end)) ? "keyword" : "identifier";
-    } else if (ch === "/" && regExpAllowedAfter(previous) && scanRegExp(source, i) !== undefined) {
+    } else if (
+      ch === "/" &&
+      regExpAllowedAfter(previous) &&
+      scanRegExp(source, i) !== undefined
+    ) {
       end = scanRegExp(source, i) ?? i + 1;
       kind = "regexp";
     } else {
-      const punctuator = punctuatorsByFirst.get(ch)?.find((p) => source.startsWith(p, i));
+      const punctuator = punctuatorsByFirst
+        .get(ch)
+        ?.find((p) => source.startsWith(p, i));
       if (punctuator !== undefined) {
         end = i + punctuator.length;
         kind = "punctuation";
       } else {
         end = i + 1;
-        kind = /[{}()[\];,.<>?:=+\-*/%&|^!~@]/.test(ch) ? "punctuation" : "other";
+        kind = /[{}()[\];,.<>?:=+\-*/%&|^!~@]/.test(ch)
+          ? "punctuation"
+          : "other";
       }
     }
     // A surrogate pair must not be split in two tokens.
-    if (end < source.length && isHighSurrogate(source.charAt(end - 1))) end += 1;
+    if (end < source.length && isHighSurrogate(source.charAt(end - 1)))
+      end += 1;
     const t = token(kind, source.slice(i, end));
-    if (kind !== "whitespace" && kind !== "newline" && kind !== "comment") previous = t;
+    if (kind !== "whitespace" && kind !== "newline" && kind !== "comment")
+      previous = t;
     yield t;
     i = end;
   }
@@ -278,10 +315,12 @@ export function* tokenize(source: string): Generator<Token> {
  * @category utils
  * @since 0.1.0
  */
-export const tokens = (source: string): ReadonlyArray<Token> => pipe(tokenize(source), I.toArray);
+export const tokens = (source: string): ReadonlyArray<Token> =>
+  pipe(tokenize(source), I.toArray);
 
 /**
  * @category utils
  * @since 0.1.0
  */
-export const isTrivia = (t: Token): boolean => t.kind === "whitespace" || t.kind === "newline" || t.kind === "comment";
+export const isTrivia = (t: Token): boolean =>
+  t.kind === "whitespace" || t.kind === "newline" || t.kind === "comment";

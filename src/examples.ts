@@ -40,7 +40,13 @@ import { File, writeAll } from "./file-system.ts";
 import type * as M from "./model.ts";
 import { printables } from "./model.ts";
 import * as Outline from "./outline.ts";
-import { compilerOptions, emitProgram, type Problem, type SourceFiles, ts } from "./typescript.ts";
+import {
+  compilerOptions,
+  emitProgram,
+  type Problem,
+  type SourceFiles,
+  ts,
+} from "./typescript.ts";
 
 // -------------------------------------------------------------------------------------
 // model
@@ -89,7 +95,9 @@ const fromDocumentable =
  * @category utils
  * @since 0.1.0
  */
-export const examples = (modules: ReadonlyArray<M.Module>): ReadonlyArray<Example> =>
+export const examples = (
+  modules: ReadonlyArray<M.Module>,
+): ReadonlyArray<Example> =>
   pipe(
     modules,
     RA.flatMap((module) => [
@@ -100,7 +108,10 @@ export const examples = (modules: ReadonlyArray<M.Module>): ReadonlyArray<Exampl
           ...fromDocumentable(module.file, O.some(p.name))(p),
           ...(p._tag === "Class"
             ? Outline.classMembers(p).flatMap(({ member }) =>
-                fromDocumentable(module.file, O.some(`${p.name}.${member.name}`))(member),
+                fromDocumentable(
+                  module.file,
+                  O.some(`${p.name}.${member.name}`),
+                )(member),
               )
             : []),
         ]),
@@ -112,7 +123,8 @@ export const examples = (modules: ReadonlyArray<M.Module>): ReadonlyArray<Exampl
 // source rewriting
 // -------------------------------------------------------------------------------------
 
-const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRegExp = (s: string): string =>
+  s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * Points imports of the package itself (`name`, `name/Module`, and the
@@ -122,7 +134,10 @@ const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\
  * @category utils
  * @since 0.1.0
  */
-export const rewriteImports = (projectName: string, target: string): ((code: string) => string) => {
+export const rewriteImports = (
+  projectName: string,
+  target: string,
+): ((code: string) => string) => {
   const pattern = new RegExp(
     `(\\bfrom\\s*|\\bimport\\s*\\(\\s*|\\bimport\\s+|\\brequire\\s*\\(\\s*)(['"])${escapeRegExp(projectName)}` +
       `(?:/(?:lib|es6|dist|build|src)(?=/|\\2))?(/[^'"]*)?\\2`,
@@ -131,7 +146,8 @@ export const rewriteImports = (projectName: string, target: string): ((code: str
   return (code) =>
     code.replace(
       pattern,
-      (_match, prefix: string, quote: string, rest: string | undefined) => `${prefix}${quote}${target}${rest ?? ""}${quote}`,
+      (_match, prefix: string, quote: string, rest: string | undefined) =>
+        `${prefix}${quote}${target}${rest ?? ""}${quote}`,
     );
 };
 
@@ -148,7 +164,9 @@ const bindsAssert =
  * @since 0.1.0
  */
 export const addAssertImport = (code: string): string =>
-  usesAssert.test(code) && !bindsAssert.test(code) ? `${code}\nimport assert from "node:assert";` : code;
+  usesAssert.test(code) && !bindsAssert.test(code)
+    ? `${code}\nimport assert from "node:assert";`
+    : code;
 
 // -------------------------------------------------------------------------------------
 // compiling
@@ -161,7 +179,11 @@ const toPosix = (path: string): string => path.replace(/\\/g, "/");
 
 const relativeSpecifier = (from: string, to: string): string => {
   const relative = toPosix(NodePath.relative(from, to));
-  return relative.startsWith(".") ? relative : relative === "" ? "." : `./${relative}`;
+  return relative.startsWith(".")
+    ? relative
+    : relative === ""
+      ? "."
+      : `./${relative}`;
 };
 
 const stem = (example: Example): string =>
@@ -193,17 +215,27 @@ export const prepare =
   (cwd: string, config: Pick<Config, "projectName" | "srcDir">) =>
   (all: ReadonlyArray<Example>): ReadonlyArray<Prepared> => {
     const directory = NodePath.join(cwd, VIRTUAL_DIRECTORY);
-    const rewrite = rewriteImports(config.projectName, relativeSpecifier(directory, NodePath.resolve(cwd, config.srcDir)));
+    const rewrite = rewriteImports(
+      config.projectName,
+      relativeSpecifier(directory, NodePath.resolve(cwd, config.srcDir)),
+    );
     return all.map((example, n) => ({
       example,
-      fileName: toPosix(NodePath.join(directory, `${String(n).padStart(4, "0")}-${stem(example)}.ts`)),
+      fileName: toPosix(
+        NodePath.join(
+          directory,
+          `${String(n).padStart(4, "0")}-${stem(example)}.ts`,
+        ),
+      ),
       text: `${addAssertImport(rewrite(example.code))}\n`,
     }));
   };
 
 const hasNodeTypes = (cwd: string): boolean => {
   try {
-    createRequire(NodePath.join(cwd, "package.json")).resolve("@types/node/package.json");
+    createRequire(NodePath.join(cwd, "package.json")).resolve(
+      "@types/node/package.json",
+    );
     return true;
   } catch {
     return false;
@@ -255,7 +287,9 @@ export const examplesCompilerOptions = (
     E.map((options) => ({
       ...options,
       target:
-        options.target === undefined || options.target < ts.ScriptTarget.ES2017 ? ts.ScriptTarget.ES2022 : options.target,
+        options.target === undefined || options.target < ts.ScriptTarget.ES2017
+          ? ts.ScriptTarget.ES2022
+          : options.target,
       // TypeScript 6 includes no `@types` package unless `types` lists it
       types:
         options.types?.includes("node") === true || !hasNodeTypes(cwd)
@@ -297,7 +331,9 @@ const problemMessage =
             O.fromNullable(byFile.get(file)),
             O.match(
               () => [],
-              (p) => [`${label(p.example)}, line ${problem.line + 1}: ${problem.message}`],
+              (p) => [
+                `${label(p.example)}, line ${problem.line + 1}: ${problem.message}`,
+              ],
             ),
           ),
       ),
@@ -315,15 +351,24 @@ export const compile = (
   prepared: ReadonlyArray<Prepared>,
   shared?: SourceFiles,
 ): E.Either<ReadonlyArray<string>, Compiled> => {
-  const { problems, outputs } = emitProgram(options, new Map(prepared.map((p) => [p.fileName, p.text])), shared);
+  const { problems, outputs } = emitProgram(
+    options,
+    new Map(prepared.map((p) => [p.fileName, p.text])),
+    shared,
+  );
   const byFile = new Map(prepared.map((p) => [p.fileName, p]));
   const errors = problems.flatMap(problemMessage(byFile));
   if (errors.length > 0) return E.left(errors);
   const entries = prepared.flatMap((p) => {
-    const output = outputs.find((o) => o.fileName.endsWith(".js") && o.sources.includes(p.fileName));
+    const output = outputs.find(
+      (o) => o.fileName.endsWith(".js") && o.sources.includes(p.fileName),
+    );
     return output === undefined ? [] : [{ prepared: p, path: output.fileName }];
   });
-  return E.right({ files: outputs.map((o) => File(o.fileName, o.text, true)), entries });
+  return E.right({
+    files: outputs.map((o) => File(o.fileName, o.text, true)),
+    entries,
+  });
 };
 
 // -------------------------------------------------------------------------------------
@@ -339,7 +384,9 @@ const MAX_OUTPUT = 16 * 1024 * 1024;
 
 /** A stack frame of the tool's own, not of the example. */
 const isOwnFrame = (line: string): boolean =>
-  line.includes("node:internal/") || line.includes(workerEntry.href) || line.includes(fileURLToPath(workerEntry));
+  line.includes("node:internal/") ||
+  line.includes(workerEntry.href) ||
+  line.includes(fileURLToPath(workerEntry));
 
 /**
  * The interesting part of a crashed process's output: Node's own source
@@ -349,8 +396,13 @@ const isOwnFrame = (line: string): boolean =>
 const describeFailure = (stderr: string, fileName: string): string => {
   const lines = stderr.split(fileName).join("example").split("\n");
   // An excerpt of Node's internals: location, code line, caret.
-  const caret = lines[0]?.startsWith("node:internal/") === true ? lines.findIndex((l) => /^\s*\^\s*$/.test(l)) : -1;
-  const body = lines.slice(caret + 1).filter((line) => !/^Node\.js v\d/.test(line));
+  const caret =
+    lines[0]?.startsWith("node:internal/") === true
+      ? lines.findIndex((l) => /^\s*\^\s*$/.test(l))
+      : -1;
+  const body = lines
+    .slice(caret + 1)
+    .filter((line) => !/^Node\.js v\d/.test(line));
   // The error's own properties follow its stack, after a ` {`.
   const lastFrame = body.findLastIndex((line) => /^\s+at /.test(line));
   const kept = (lastFrame < 0 ? body : body.slice(0, lastFrame + 1))
@@ -360,7 +412,11 @@ const describeFailure = (stderr: string, fileName: string): string => {
     .trim();
   if (kept.length === 0) return "";
   const keptLines = kept.split("\n");
-  return (keptLines.length > MAX_ERROR_LINES ? [...keptLines.slice(0, MAX_ERROR_LINES), "..."] : keptLines)
+  return (
+    keptLines.length > MAX_ERROR_LINES
+      ? [...keptLines.slice(0, MAX_ERROR_LINES), "..."]
+      : keptLines
+  )
     .map((line) => `  ${line}`)
     .join("\n");
 };
@@ -379,24 +435,47 @@ export const run =
     new Promise((resolve) => {
       execFile(
         process.execPath,
-        ["--enable-source-maps", "--disable-warning=ExperimentalWarning", "--import", hooks, entry.path],
-        { cwd, timeout, maxBuffer: MAX_OUTPUT, env: { ...process.env, FP_TS_DOCS_ROOT: cwd } },
+        [
+          "--enable-source-maps",
+          "--disable-warning=ExperimentalWarning",
+          "--import",
+          hooks,
+          entry.path,
+        ],
+        {
+          cwd,
+          timeout,
+          maxBuffer: MAX_OUTPUT,
+          env: { ...process.env, FP_TS_DOCS_ROOT: cwd },
+        },
         (error, _stdout, stderr) => {
-          if (error === null) return resolve(O.none);
+          if (error === null) {
+            resolve(O.none);
+            return;
+          }
           const reason = error.killed
             ? `  did not finish in ${timeout} ms`
-            : describeFailure(stderr, entry.prepared.fileName) || exited(error.code ?? error.signal);
-          resolve(O.some(`${label(entry.prepared.example)} failed:\n${reason}`));
+            : describeFailure(stderr, entry.prepared.fileName) ||
+              exited(error.code ?? error.signal);
+          resolve(
+            O.some(`${label(entry.prepared.example)} failed:\n${reason}`),
+          );
         },
       );
     });
 
 /** The reason for a failure that printed nothing. */
-const exited = (code: number | string | null | undefined): string => `  exited with code ${String(code)}`;
+const exited = (code: number | string | null | undefined): string =>
+  `  exited with code ${String(code)}`;
 
 /** What a worker threw: an error's stack, or what Node prints for any other value. */
 const describeError = (error: unknown, fileName: string): string =>
-  describeFailure(error instanceof Error ? (error.stack ?? String(error)) : `Uncaught ${inspect(error)}`, fileName);
+  describeFailure(
+    error instanceof Error
+      ? (error.stack ?? String(error))
+      : `Uncaught ${inspect(error)}`,
+    fileName,
+  );
 
 /**
  * Runs one compiled example in a fresh worker thread: much quicker to start
@@ -445,9 +524,17 @@ export const runInWorker =
           : O.isSome(thrown)
             ? thrown
             : exitCode !== 0
-              ? O.some(describeFailure(stderr.join(""), entry.prepared.fileName) || exited(exitCode))
+              ? O.some(
+                  describeFailure(stderr.join(""), entry.prepared.fileName) ||
+                    exited(exitCode),
+                )
               : O.none;
-        resolve(pipe(reason, O.map((r) => `${label(entry.prepared.example)} failed:\n${r}`)));
+        resolve(
+          pipe(
+            reason,
+            O.map((r) => `${label(entry.prepared.example)} failed:\n${r}`),
+          ),
+        );
       };
       worker.stderr.on("end", () => {
         stderrEnded = true;
@@ -465,7 +552,8 @@ export const runInWorker =
  * @category utils
  * @since 0.1.0
  */
-export const concurrency = (): number => Math.max(1, Math.min(8, os.availableParallelism()));
+export const concurrency = (): number =>
+  Math.max(1, Math.min(8, os.availableParallelism()));
 
 /**
  * Runs the examples, `concurrency()` at a time; the failures, in example
@@ -498,8 +586,13 @@ export const runAll =
       ),
     );
 
-const runner = (cwd: string, timeout: number): ((entry: Entry) => T.Task<O.Option<string>>) =>
-  NodePath.resolve(process.cwd()) === NodePath.resolve(cwd) ? runInWorker(cwd, timeout) : run(cwd, timeout);
+const runner = (
+  cwd: string,
+  timeout: number,
+): ((entry: Entry) => T.Task<O.Option<string>>) =>
+  NodePath.resolve(process.cwd()) === NodePath.resolve(cwd)
+    ? runInWorker(cwd, timeout)
+    : run(cwd, timeout);
 
 const byIndex: Ord.Ord<readonly [number, unknown]> = pipe(
   N.Ord,
@@ -518,7 +611,9 @@ const byIndex: Ord.Ord<readonly [number, unknown]> = pipe(
  * @since 0.1.0
  */
 export const checkExamples =
-  (modules: ReadonlyArray<M.Module>): RTE.ReaderTaskEither<Environment, string, void> =>
+  (
+    modules: ReadonlyArray<M.Module>,
+  ): RTE.ReaderTaskEither<Environment, string, void> =>
   ({ config, cwd, fileSystem, logger, sourceFiles: shared }) => {
     const all = examples(modules);
     if (!config.runExamples || all.length === 0) return TE.right(undefined);
@@ -526,14 +621,21 @@ export const checkExamples =
       fileSystem.makeTemporaryDirectory("fp-ts-docs-examples-"),
       (directory) =>
         pipe(
-          TE.fromIO(logger.info(`Type-checking ${all.length} example${all.length === 1 ? "" : "s"}`)),
+          TE.fromIO(
+            logger.info(
+              `Type-checking ${all.length} example${all.length === 1 ? "" : "s"}`,
+            ),
+          ),
           TE.chainEitherK(() =>
             pipe(
               examplesCompilerOptions(cwd, config, directory),
               E.chain((options) =>
                 pipe(
                   compile(options, prepare(cwd, config)(all), shared),
-                  E.mapLeft((errors) => `Examples do not type-check:\n${errors.join("\n")}`),
+                  E.mapLeft(
+                    (errors) =>
+                      `Examples do not type-check:\n${errors.join("\n")}`,
+                  ),
                 ),
               ),
             ),
@@ -542,11 +644,28 @@ export const checkExamples =
             writeAll(
               fileSystem,
               concurrency(),
-            )([...compiled.files, File(NodePath.join(directory, "package.json"), '{ "type": "module" }\n', true)]),
+            )([
+              ...compiled.files,
+              File(
+                NodePath.join(directory, "package.json"),
+                '{ "type": "module" }\n',
+                true,
+              ),
+            ]),
           ),
-          TE.chainFirstIOK(() => logger.info(`Running ${all.length} example${all.length === 1 ? "" : "s"}`)),
-          TE.chain((compiled) => TE.fromTask(runAll(cwd, config.exampleTimeout)(compiled.entries))),
-          TE.chain((failures) => (failures.length === 0 ? TE.right(undefined) : TE.left(failures.join("\n\n")))),
+          TE.chainFirstIOK(() =>
+            logger.info(
+              `Running ${all.length} example${all.length === 1 ? "" : "s"}`,
+            ),
+          ),
+          TE.chain((compiled) =>
+            TE.fromTask(runAll(cwd, config.exampleTimeout)(compiled.entries)),
+          ),
+          TE.chain((failures) =>
+            failures.length === 0
+              ? TE.right(undefined)
+              : TE.left(failures.join("\n\n")),
+          ),
         ),
       (directory) => fileSystem.removeDirectory(directory),
     );
