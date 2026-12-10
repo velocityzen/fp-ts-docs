@@ -29,3 +29,13 @@ jobs:
       - run: npm run build
       - run: npm run check:package
       - run: npm test
+      # fp-ts-docs documents itself: the run must pass its own checks, and the
+      # committed site, which GitHub Pages serves, must match the sources.
+      - run: npm run docs
+      - name: Check that docs/ is up to date
+        run: |
+          if [ -n "$(git status --porcelain -- docs)" ]; then
+            git status --short -- docs
+            echo "docs/ is out of date: run npm run docs and commit it" >&2
+            exit 1
+          fi

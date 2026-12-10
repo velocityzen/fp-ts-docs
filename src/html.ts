@@ -46,14 +46,17 @@ interface ModulePage {
   readonly anchors: Anchors;
 }
 
+/** Where a type is documented. */
+interface Target {
+  readonly page: ModulePage;
+  readonly anchor: string;
+}
+
 interface Site {
   readonly config: Config;
   readonly pages: ReadonlyArray<ModulePage>;
   /** Type names to the pages and anchors that document them. */
-  readonly types: ReadonlyMap<
-    string,
-    ReadonlyArray<{ readonly page: ModulePage; readonly anchor: string }>
-  >;
+  readonly types: ReadonlyMap<string, ReadonlyArray<Target>>;
 }
 
 const stripStrike = (heading: string): string => heading.replace(/~~/g, "");
@@ -102,10 +105,7 @@ const site = (config: Config, modules: ReadonlyArray<M.Module>): Site => {
     path: `modules/${module.path.join("/")}.html`,
     anchors: anchors(module),
   }));
-  const types = new Map<
-    string,
-    Array<{ readonly page: ModulePage; readonly anchor: string }>
-  >();
+  const types = new Map<string, Array<Target>>();
   for (const page of pages) {
     for (const p of [
       ...page.module.interfaces,
@@ -129,13 +129,36 @@ const relative = (from: string, to: string): string => {
 const rootOf = (path: string): string =>
   "../".repeat(path.split("/").length - 1);
 
-const typeLink =
-  (s: Site, from: ModulePage) =>
-  (name: string): O.Option<string> => {
-    const targets = s.types.get(name) ?? [];
-    const target =
+/**
+ * Where a type name links to. `qualifier` is the namespace the name is written
+ * under: `M` in `M.Module`.
+ */
+type Link = (name: string, qualifier?: string) => O.Option<string>;
+
+const findTarget = (
+  targets: ReadonlyArray<Target>,
+  from: ModulePage,
+  qualifier: string | undefined,
+): Target | undefined => {
+  if (qualifier === undefined)
+    return (
       targets.find((t) => t.page === from) ??
-      (targets.length === 1 ? targets[0] : undefined);
+      (targets.length === 1 ? targets[0] : undefined)
+    );
+  // Only a namespace of the library's own: `O.Option` from a package stays
+  // unlinked, whatever the library calls its own types.
+  const module = from.module.namespaces
+    .find((n) => n.name === qualifier)
+    ?.target.join("/");
+  return module === undefined
+    ? undefined
+    : targets.find((t) => t.page.module.path.join("/") === module);
+};
+
+const typeLink =
+  (s: Site, from: ModulePage): Link =>
+  (name, qualifier) => {
+    const target = findTarget(s.types.get(name) ?? [], from, qualifier);
     return target === undefined
       ? O.none
       : O.some(
@@ -162,11 +185,16 @@ const isTypeScript = (language: string): boolean =>
     "cjs",
   ].includes(language);
 
-const prose = (
-  markdown: string,
-  headingOffset: number,
-  link?: (name: string) => O.Option<string>,
-): string =>
+/**
+ * Examples, and code in descriptions, import modules under names of their
+ * own, so a qualified name there is not looked up in the module's namespaces.
+ */
+const unqualified =
+  (link: Link): Link =>
+  (name, qualifier) =>
+    qualifier === undefined ? link(name) : O.none;
+
+const prose = (markdown: string, headingOffset: number, link?: Link): string =>
   `<div class="prose">${markdownToHtml(markdown, {
     headingOffset,
     code: (source, language) =>
@@ -179,11 +207,7 @@ const prose = (
         : url.replace(/\.md(#|$)/, ".html$1"),
   })}</div>`;
 
-const codeBlock = (
-  code: string,
-  className: string,
-  link?: (name: string) => O.Option<string>,
-): string =>
+const codeBlock = (code: string, className: string, link?: Link): string =>
   `<pre class="code ${className}"><code>${highlight(code, link === undefined ? {} : { link })}</code></pre>`;
 
 const sourceLink = (config: Config, location: O.Option<M.Location>): string =>
@@ -211,10 +235,7 @@ const since = (d: M.Documentable): string =>
 const deprecatedBadge = (d: M.Documentable): string =>
   d.deprecated ? '<span class="badge deprecated">deprecated</span>' : "";
 
-const exampleBlocks = (
-  d: M.Documentable,
-  link: (name: string) => O.Option<string>,
-): string =>
+const exampleBlocks = (d: M.Documentable, link: Link): string =>
   d.examples.length === 0
     ? ""
     : `<div class="examples">${d.examples
@@ -245,7 +266,7 @@ interface Rendering {
   readonly site: Site;
   readonly page: ModulePage;
   readonly format: (signature: string) => string;
-  readonly link: (name: string) => O.Option<string>;
+  readonly link: Link;
 }
 
 const declaration = (
@@ -271,7 +292,7 @@ const declaration = (
       d.description,
       O.match(
         () => "",
-        (description) => prose(description, level + 1, r.link),
+        (description) => prose(description, level + 1, unqualified(r.link)),
       ),
     ),
     codeBlock(
@@ -279,7 +300,7 @@ const declaration = (
       "signature",
       r.link,
     ),
-    exampleBlocks(d, r.link),
+    exampleBlocks(d, unqualified(r.link)),
     members,
     `</article>`,
   ].join("");
@@ -432,10 +453,10 @@ const modulePage = (s: Site, page: ModulePage): string => {
       module.description,
       O.match(
         () => "",
-        (description) => prose(description, 2, link),
+        (description) => prose(description, 2, unqualified(link)),
       ),
     ),
-    exampleBlocks(module, link),
+    exampleBlocks(module, unqualified(link)),
     `</header>`,
     categories,
     `</article>`,
@@ -641,6 +662,9 @@ const homeMarkdown: RTE.ReaderTaskEither<
   );
 
 /**
+ * The HTML site: module pages, the home page, the module index, the search
+ * index and the theme's assets.
+ *
  * @category renderers
  * @since 0.1.0
  */

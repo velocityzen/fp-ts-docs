@@ -27,6 +27,8 @@ export interface File {
 }
 
 /**
+ * A file to write. `overwrite: false` keeps a file that already exists.
+ *
  * @category constructors
  * @since 0.1.0
  */
@@ -37,6 +39,9 @@ export const File = (
 ): File => ({ path, content, overwrite });
 
 /**
+ * Everything the pipeline does with files. Each operation is a `TaskEither`
+ * whose error is a message, so a test can supply a file system of its own.
+ *
  * @category model
  * @since 0.1.0
  */
@@ -93,6 +98,8 @@ export const isExcluded =
   };
 
 /**
+ * Replaces the platform's path separators with `/`.
+ *
  * @category utils
  * @since 0.1.0
  */

@@ -52,6 +52,14 @@ describe("readConfig", () => {
     ]);
   });
 
+  test("reads a configuration file by an absolute path", async () => {
+    const elsewhere = NodePath.join(temporaryDirectory(), "strict.json");
+    fs.writeFileSync(elsewhere, JSON.stringify({ outputs: ["json"] }));
+    const { capabilities: c } = capabilities(fixture("sample"));
+    const config = right(await Docs.readConfig({ config: elsewhere })(c)());
+    expect(config.outputs).toEqual(["json"]);
+  });
+
   test("explains an invalid configuration", async () => {
     const cwd = copyFixture("sample");
     fs.writeFileSync(

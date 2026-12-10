@@ -30,6 +30,9 @@ export interface Subject {
 }
 
 /**
+ * A documentation rule: given the configuration, the problems it finds in one
+ * item, as messages. An empty array means the item passes.
+ *
  * @category model
  * @since 0.1.0
  */
@@ -69,6 +72,10 @@ export const exportDocumentation: Rule = () => (s) =>
     : [];
 
 /**
+ * Every declaration needs a `@since` tag when `enforceVersion` is on. A module
+ * or re-export without a doc comment is left to `moduleDocumentation` and
+ * `exportDocumentation`.
+ *
  * @category rules
  * @since 0.1.0
  */
@@ -89,6 +96,10 @@ export const category: Rule = () => (s) =>
     : [];
 
 /**
+ * Every declaration needs a description when `enforceDescriptions` is on. A
+ * module or re-export without a doc comment is left to `moduleDocumentation`
+ * and `exportDocumentation`.
+ *
  * @category rules
  * @since 0.1.0
  */

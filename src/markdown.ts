@@ -208,6 +208,9 @@ export const updateConfigYml = (previous: string, config: Config): string =>
     );
 
 /**
+ * The `_config.yml` written when there is none: the theme, search, and an aux
+ * link to the project's homepage.
+ *
  * @category printers
  * @since 0.1.0
  */
@@ -246,6 +249,9 @@ const configYml: RTE.ReaderTaskEither<Environment, string, File> = (env) => {
 };
 
 /**
+ * docs-ts's Jekyll site: a page per module, the index pages, and
+ * `_config.yml`, created or updated.
+ *
  * @category renderers
  * @since 0.1.0
  */

@@ -102,11 +102,25 @@ const styleOf = (
  */
 export interface HighlightOptions {
   /**
-   * Where a type name links to, if anywhere. Not asked for names right after
-   * `.` (`T.Task`) or being declared.
+   * Where a type name links to, if anywhere. A name after one namespace
+   * (`M.Module`) comes with its `qualifier`, `M`; longer paths (`a.b.C`) and
+   * names being declared are not asked for.
    */
-  readonly link?: (name: string) => O.Option<string>;
+  readonly link?: (name: string, qualifier?: string) => O.Option<string>;
 }
+
+/** `M` in `M.Module`, when the name after `.` follows a single identifier. */
+const qualifierOf = (
+  significant: ReadonlyArray<{ readonly token: Token }>,
+  k: number,
+): string | undefined => {
+  const qualifier = significant[k - 2]?.token;
+  return significant[k - 1]?.token.text === "." &&
+    qualifier?.kind === "identifier" &&
+    significant[k - 3]?.token.text !== "."
+    ? qualifier.text
+    : undefined;
+};
 
 /**
  * Highlights TypeScript source as HTML spans.
@@ -125,24 +139,32 @@ export const highlight = (
   const neighbours = new Map(
     significant.map(({ i }, k) => [
       i,
-      { previous: significant[k - 1]?.token, next: significant[k + 1]?.token },
+      {
+        previous: significant[k - 1]?.token,
+        next: significant[k + 1]?.token,
+        qualifier: qualifierOf(significant, k),
+      },
     ]),
   );
+  const { link } = options;
   return tokens
     .map((token, i) => {
-      const { previous, next } = neighbours.get(i) ?? {};
+      const { previous, next, qualifier } = neighbours.get(i) ?? {};
       const style = styleOf(token, previous, next);
       const text = escapeHtml(token.text);
       const linked =
-        token.kind === "identifier" &&
-        options.link !== undefined &&
-        pipe(
+        token.kind !== "identifier" ||
+        link === undefined ||
+        !pipe(
           style,
           O.exists((s) => s === "type"),
-        ) &&
-        previous?.text !== "."
-          ? options.link(token.text)
-          : O.none;
+        )
+          ? O.none
+          : previous?.text !== "."
+            ? link(token.text)
+            : qualifier !== undefined
+              ? link(token.text, qualifier)
+              : O.none;
       const inner = pipe(
         linked,
         O.match(

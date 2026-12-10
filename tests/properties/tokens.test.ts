@@ -1,4 +1,5 @@
 import * as hegel from "@hegeldev/hegel";
+import * as O from "fp-ts/lib/Option.js";
 import { expect, test } from "vitest";
 import { highlight } from "../../src/highlight.ts";
 import { tokens } from "../../src/tokens.ts";
@@ -34,5 +35,19 @@ test("highlighting only adds markup: its text is the source", () => {
   hegel.test((tc) => {
     const source = anyText(tc);
     expect(decode(highlight(source))).toBe(source);
+  });
+});
+
+test("links only add markup, and a qualifier is text of the source", () => {
+  hegel.test((tc) => {
+    const source = anyText(tc);
+    const html = highlight(source, {
+      link: (name, qualifier) => {
+        expect(source).toContain(name);
+        if (qualifier !== undefined) expect(source).toContain(qualifier);
+        return O.some(`#${qualifier ?? ""}.${name}`);
+      },
+    });
+    expect(decode(html)).toBe(source);
   });
 });

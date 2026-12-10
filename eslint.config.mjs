@@ -4,7 +4,9 @@ import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  { ignores: ["dist/*", "coverage/*", "tests/fixtures/*", "theme/*"] },
+  {
+    ignores: ["dist/*", "coverage/*", "docs/*", "tests/fixtures/*", "theme/*"],
+  },
   {
     files: ["src/**/*.ts", "tests/**/*.ts", "bench/**/*.ts"],
     languageOptions: {

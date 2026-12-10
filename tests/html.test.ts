@@ -114,3 +114,46 @@ test("the search index cannot close its script tag", () => {
     Html.searchIndexScript([{ n: "</script>", k: "x", m: "", u: "", d: "" }]),
   ).not.toContain("</script>");
 });
+
+describe("qualified type names", () => {
+  const outDir = temporaryDirectory();
+  const { env } = environment("namespaces", { outDir, outputs: ["html"] });
+  let page = "";
+
+  beforeAll(async () => {
+    const rendered = right(
+      await Html.renderer.render(parseFixture("namespaces"))(env)(),
+    );
+    page =
+      rendered.files.find((file) =>
+        file.path.endsWith(NodePath.join("modules", "things.ts.html")),
+      )?.content ?? "";
+  });
+
+  const qualified = (qualifier: string, inner: string) =>
+    `${qualifier}<span class="tok-punctuation">.</span><span class="tok-type">${inner}</span>`;
+
+  test("link through the module's namespaces, to that module, not a same-named type here", () => {
+    expect(page).toContain(
+      qualified("S", '<a href="shapes.ts.html#thing-interface">Thing</a>'),
+    );
+    expect(page).toContain(
+      qualified("Shapes", '<a href="shapes.ts.html#thing-interface">Thing</a>'),
+    );
+    expect(page).toContain(
+      'thing<span class="tok-punctuation">:</span> <span class="tok-type"><a href="#thing-interface">Thing</a></span>',
+    );
+  });
+
+  test("stay unlinked under a package's namespace, even when a type here has the name", () => {
+    expect(page).toContain(qualified("O", "Option"));
+    expect(page).toContain(
+      '<span class="tok-type"><a href="#option-interface">Option</a></span>',
+    );
+  });
+
+  test("stay unlinked in examples, which import under names of their own", () => {
+    const example = page.slice(page.indexOf('class="code example-code"'));
+    expect(example).toContain(qualified("S", "Thing"));
+  });
+});

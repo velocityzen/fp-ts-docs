@@ -55,11 +55,14 @@ export interface Stage<A> extends RTE.ReaderTaskEither<
 > {}
 
 /**
+ * How `readConfig` and `generate` find the configuration, and the settings
+ * that win over it.
+ *
  * @category model
  * @since 0.1.0
  */
 export interface Options {
-  /** The configuration file, relative to `cwd`. By default `fp-ts-docs.json`, else `docs-ts.json`. */
+  /** The configuration file, absolute or relative to `cwd`. By default `fp-ts-docs.json`, else `docs-ts.json`. */
   readonly config?: string;
   /** Settings that win over the configuration file (the command line's). */
   readonly overrides?: Config.ConfigFile;
@@ -110,6 +113,8 @@ const readJson =
     );
 
 /**
+ * Reads and decodes the project's `package.json`.
+ *
  * @category stages
  * @since 0.1.0
  */
@@ -159,7 +164,7 @@ const readConfigFile =
     }
     return pipe(
       TE.fromIO(logger.info(`Reading ${name}`)),
-      TE.chain(() => readJson(NodePath.join(cwd, name))(capabilities)),
+      TE.chain(() => readJson(NodePath.resolve(cwd, name))(capabilities)),
       TE.chainFirstIOK((json) => {
         const unknown = Config.unknownKeys(json);
         return unknown.length === 0
@@ -230,6 +235,9 @@ export const discover: Stage<ReadonlyArray<string>> = ({
   );
 
 /**
+ * Parses the source files (absolute paths) into modules, with the project's
+ * tsconfig plus `parseCompilerOptions`. Every parse error is reported at once.
+ *
  * @category stages
  * @since 0.1.0
  */

@@ -53,7 +53,7 @@
   "bugs": {
     "url": "https://github.com/velocityzen/fp-ts-docs/issues"
   },
-  "homepage": "https://github.com/velocityzen/fp-ts-docs#readme",
+  "homepage": "https://velocityzen.github.io/fp-ts-docs/",
   "dependencies": {
     "fp-ts": "^2.16.11",
     "fp-ts-iterators": "^0.6.5",

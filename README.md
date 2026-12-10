@@ -13,6 +13,8 @@ It reads the JSDoc of your exports and writes up to three outputs:
 
 Along the way it checks that every export is documented, and it type-checks and runs every `@example`.
 
+fp-ts-docs documents itself: its [API reference](https://velocityzen.github.io/fp-ts-docs/) is its own HTML output.
+
 docs-ts 0.8.0 is no longer maintained and needs TypeScript 5 and Prettier 2. fp-ts-docs reads the same `docs-ts.json`, understands the same tags and writes Markdown at the same URLs. Switching is a change to one `devDependency`.
 
 ## Contents
@@ -208,7 +210,7 @@ Pages have a module sidebar and an outline of the current page. They also have:
 
 - light and dark mode;
 - search over every module and export (`/` or `Ctrl`/`⌘` `K`);
-- highlighted signatures in which type names link to their documentation;
+- highlighted signatures in which type names link to their documentation, also when written through a namespace import of another module (`M.Module`);
 - copy buttons on code blocks;
 - `since` and `deprecated` badges;
 - links to the source.
@@ -225,7 +227,7 @@ docs-ts's Jekyll site:
 
 ### `json`
 
-`api.json`: `{ schemaVersion, project, modules }`, with every parsed module, declaration, signature, example and source location. Missing values are `null`. `schemaVersion` changes when the format does.
+`api.json`: `{ schemaVersion, project, modules }`, with every parsed module, declaration, signature, example and source location, and the names each module imports other modules under. Missing values are `null`. `schemaVersion` changes when a change to the format could break a reader; a new field does not change it.
 
 Every output first removes its own stale pages, so a deleted module's page goes away.
 
@@ -273,6 +275,8 @@ const modules = await pipe(
 
 `FileSystem` and `Logger` are interfaces, so tests can run the whole generator without touching the disk.
 
+The [API reference](https://velocityzen.github.io/fp-ts-docs/) describes every module and export.
+
 ## Development
 
 ```bash
@@ -293,7 +297,7 @@ npm install
 | `npm run test:fuzz`     | Fuzz every parser and renderer: generated and broken modules, hostile text with a time budget, any JSON as configuration. 300 cases each; `FUZZ_CASES=20000` for a long run.                                                                                                            |
 | `npm run bench`         | Benchmark each stage and the text processors on synthetic libraries, a small one and one the size of fp-ts.                                                                                                                                                                             |
 | `npm run profile`       | Profile whole runs on a synthetic library and print where the time goes, by area and by function. Options: `--modules`, `--declarations`, `--examples` (the share of declarations with one), `--runs`, `--top`.                                                                         |
-| `npm run docs`          | Document fp-ts-docs itself, into `docs`.                                                                                                                                                                                                                                                |
+| `npm run docs`          | Document fp-ts-docs with itself, into `docs`, which GitHub Pages serves as the [API reference](https://velocityzen.github.io/fp-ts-docs/). Commit the result with the change: CI fails when `docs` is out of date.                                                                      |
 | `npm run release`       | Test, lint and build, then release with [release-it](https://github.com/release-it/release-it): bump the version, publish to npm, tag, push, and create a GitHub release with `RELEASE.md` as its notes. It stops before publishing when `RELEASE.md` does not mention the new version. |
 
 The code is written with [fp-ts](https://github.com/gcanti/fp-ts), [io-ts](https://github.com/gcanti/io-ts) and [fp-ts-iterators](https://github.com/velocityzen/fp-ts-iterators). Each stage is a `ReaderTaskEither` over the environment, and all compiler access goes through `src/typescript.ts`. Tests run against the libraries in `tests/fixtures`. Markdown pages are compared with the snapshots in `tests/__snapshots__`. The properties and fuzzers draw from wide inputs on purpose (any Unicode, lone surrogates, control characters, CRLF, every corner of TypeScript's type syntax), and Hegel keeps the failing cases it finds in `.hegel/`. Benchmarks and the profiler build their libraries with `bench/library.ts`.

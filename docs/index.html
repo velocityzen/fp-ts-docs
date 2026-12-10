@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="fp-ts-docs">
+<title>fp-ts-docs</title>
+<meta name="description" content="fp-ts-docs">
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var t=localStorage.getItem("fp-ts-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script defer src="assets/search-index.js"></script>
+<script defer src="assets/app.js"></script>
+</head>
+<body data-root="">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+<button class="icon-button menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false"><span></span></button>
+<a class="brand" href="index.html">fp-ts-docs</a>
+<button class="search-trigger" type="button" aria-label="Search"><span>Search</span><kbd>/</kbd></button>
+<nav class="topbar-links"><a class="topbar-link" href="https://github.com/velocityzen/fp-ts-docs">GitHub</a><button class="icon-button theme-toggle" type="button" aria-label="Toggle color theme" title="Toggle color theme"></button></nav>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav class="sidebar-nav" aria-label="Modules"><a class="nav-link" href="index.html" aria-current="page">Home</a><a class="nav-link" href="modules/index.html">Modules</a><ul class="module-list"><li><a href="modules/checks.ts.html">checks</a></li><li><a href="modules/comment.ts.html">comment</a></li><li><a href="modules/config.ts.html">config</a></li><li><a href="modules/docs.ts.html">docs</a></li><li><a href="modules/environment.ts.html">environment</a></li><li><a href="modules/examples.ts.html">examples</a></li><li><a href="modules/file-system.ts.html">file-system</a></li><li><a href="modules/html.ts.html">html</a></li><li><a href="modules/index.ts.html">index</a></li><li><a href="modules/json.ts.html">json</a></li><li><a href="modules/logger.ts.html">logger</a></li><li><a href="modules/markdown.ts.html">markdown</a></li><li><a href="modules/model.ts.html">model</a></li><li><a href="modules/parser.ts.html">parser</a></li><li><a href="modules/signature.ts.html">signature</a></li></ul></nav></aside>
+<main id="content" class="content"><div class="prose"><h1 id="fp-ts-docs">fp-ts-docs</h1>
+<p><a href="https://www.npmjs.com/package/fp-ts-docs"><img src="https://img.shields.io/npm/v/fp-ts-docs.svg?style=flat-square" alt="NPM Version"></a>
+<a href="https://www.npmjs.com/package/fp-ts-docs"><img src="https://img.shields.io/npm/dt/fp-ts-docs.svg?style=flat-square" alt="NPM Downloads"></a></p>
+<p>Documentation generator for TypeScript libraries, and a maintained successor to <a href="https://github.com/gcanti/docs-ts">docs-ts</a>.</p>
+<p>It reads the JSDoc of your exports and writes up to three outputs:</p>
+<ul>
+<li>a static HTML site with search, dark mode and links between types;</li>
+<li>docs-ts&#39;s Markdown pages for Jekyll;</li>
+<li>a JSON dump of the documentation model.</li>
+</ul>
+<p>Along the way it checks that every export is documented, and it type-checks and runs every <code>@example</code>.</p>
+<p>fp-ts-docs documents itself: its <a href="https://velocityzen.github.io/fp-ts-docs/">API reference</a> is its own HTML output.</p>
+<p>docs-ts 0.8.0 is no longer maintained and needs TypeScript 5 and Prettier 2. fp-ts-docs reads the same <code>docs-ts.json</code>, understands the same tags and writes Markdown at the same URLs. Switching is a change to one <code>devDependency</code>.</p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#requirements">Requirements</a></li>
+<li><a href="#install">Install</a></li>
+<li><a href="#usage">Usage</a></li>
+<li><a href="#migrating-from-docs-ts">Migrating from docs-ts</a></li>
+<li><a href="#configuration">Configuration</a></li>
+<li><a href="#writing-documentation">Writing documentation</a></li>
+<li><a href="#examples">Examples</a></li>
+<li><a href="#outputs">Outputs</a></li>
+<li><a href="#as-a-library">As a library</a></li>
+<li><a href="#development">Development</a></li>
+</ul>
+<h2 id="requirements">Requirements</h2>
+<ul>
+<li>Node.js 22.18 or later.</li>
+<li>TypeScript 6. It is a dependency of fp-ts-docs and is used to read your sources and compile your examples, whatever version your project builds with.</li>
+</ul>
+<h2 id="install">Install</h2>
+<pre class="code" data-language="bash"><code>npm install --save-dev fp-ts-docs</code></pre>
+<p>Then add a script to your library&#39;s <code>package.json</code>:</p>
+<pre class="code" data-language="json"><code>{
+  &quot;scripts&quot;: {
+    &quot;docs&quot;: &quot;fp-ts-docs&quot;
+  }
+}</code></pre>
+<h2 id="usage">Usage</h2>
+<pre class="code"><code>fp<span class="tok-punctuation">-</span>ts<span class="tok-punctuation">-</span>docs <span class="tok-punctuation">[</span>options<span class="tok-punctuation">]</span>
+
+  <span class="tok-punctuation">-</span>c<span class="tok-punctuation">,</span> <span class="tok-punctuation">--</span>config <span class="tok-punctuation">&lt;</span>file<span class="tok-punctuation">&gt;</span>    configuration <span class="tok-function">file</span> <span class="tok-punctuation">(</span><span class="tok-keyword">default</span><span class="tok-punctuation">:</span> fp<span class="tok-punctuation">-</span>ts<span class="tok-punctuation">-</span>docs<span class="tok-punctuation">.</span>json<span class="tok-punctuation">,</span> <span class="tok-keyword">else</span> docs<span class="tok-punctuation">-</span>ts<span class="tok-punctuation">.</span>json<span class="tok-punctuation">)</span>
+  <span class="tok-punctuation">-</span>o<span class="tok-punctuation">,</span> <span class="tok-punctuation">--</span>output <span class="tok-punctuation">&lt;</span>format<span class="tok-punctuation">&gt;</span>  html<span class="tok-punctuation">,</span> markdown or json<span class="tok-punctuation">;</span> repeat <span class="tok-keyword">for</span> <span class="tok-function">several</span> <span class="tok-punctuation">(</span><span class="tok-keyword">default</span><span class="tok-punctuation">:</span> <span class="tok-keyword">from</span> the configuration<span class="tok-punctuation">,</span> <span class="tok-keyword">else</span> html<span class="tok-punctuation">)</span>
+      <span class="tok-punctuation">--</span>src<span class="tok-punctuation">-</span>dir <span class="tok-punctuation">&lt;</span>dir<span class="tok-punctuation">&gt;</span>    directory <span class="tok-keyword">of</span> the <span class="tok-function">sources</span> <span class="tok-punctuation">(</span><span class="tok-keyword">default</span><span class="tok-punctuation">:</span> src<span class="tok-punctuation">)</span>
+      <span class="tok-punctuation">--</span><span class="tok-keyword">out</span><span class="tok-punctuation">-</span>dir <span class="tok-punctuation">&lt;</span>dir<span class="tok-punctuation">&gt;</span>    directory <span class="tok-keyword">of</span> the <span class="tok-function">documentation</span> <span class="tok-punctuation">(</span><span class="tok-keyword">default</span><span class="tok-punctuation">:</span> docs<span class="tok-punctuation">)</span>
+      <span class="tok-punctuation">--</span>no<span class="tok-punctuation">-</span>examples      <span class="tok-keyword">do</span> not <span class="tok-keyword">type</span><span class="tok-punctuation">-</span>check and run <span class="tok-punctuation">@</span>example blocks
+      <span class="tok-punctuation">--</span>cwd <span class="tok-punctuation">&lt;</span>dir<span class="tok-punctuation">&gt;</span>        project <span class="tok-function">directory</span> <span class="tok-punctuation">(</span><span class="tok-keyword">default</span><span class="tok-punctuation">:</span> the current directory<span class="tok-punctuation">)</span>
+  <span class="tok-punctuation">-</span>v<span class="tok-punctuation">,</span> <span class="tok-punctuation">--</span>verbose          print more
+  <span class="tok-punctuation">-</span>h<span class="tok-punctuation">,</span> <span class="tok-punctuation">--</span>help             print <span class="tok-builtin">this</span> help
+      <span class="tok-punctuation">--</span>version          print the version</code></pre>
+<p>Command-line options win over the configuration file. The exit code is:</p>
+<ul>
+<li><code>0</code> when the documentation was written;</li>
+<li><code>1</code> when the configuration is invalid, a check fails or an example fails;</li>
+<li><code>2</code> for an unknown option.</li>
+</ul>
+<p>Nothing is written unless every check and example passes. With <code>--verbose</code>, each stage reports how long it took (<code>parse: 270 ms</code>).</p>
+<h2 id="migrating-from-docs-ts">Migrating from docs-ts</h2>
+<ol>
+<li>Replace <code>docs-ts</code> with <code>fp-ts-docs</code> in <code>devDependencies</code> and in your <code>docs</code> script. Keep <code>docs-ts.json</code>: it is read as it is. If you only used <code>prettier</code> and <code>ts-node</code> for docs-ts, you can remove them too.</li>
+<li>Pick your outputs. fp-ts-docs writes the HTML site by default. To keep publishing your Jekyll site, add <code>&quot;outputs&quot;: [&quot;markdown&quot;]</code>, or <code>[&quot;markdown&quot;, &quot;html&quot;]</code> for both.</li>
+<li>Run it. Your Markdown keeps docs-ts&#39;s file names, front matter and anchors, so existing links still work. Expect these changes in the pages:
+<ul>
+<li>Links to a repeated heading go to the right one: the second <code>Apply</code> is <code>#apply-1</code>, as on GitHub. docs-ts linked both to <code>#apply</code>.</li>
+<li>Functions without a written return type show the inferred one. docs-ts printed nothing after the parameters.</li>
+<li>Long overloads break their parameters rather than their return types, as Prettier does.</li>
+<li>TypeScript 6 prints types as they are written in your source (<code>Either&lt;E, A&gt;</code> rather than <code>E.Either&lt;E, A&gt;</code>), and it orders some union members differently.</li>
+</ul></li>
+<li>Examples now run as ES modules, so top-level <code>await</code> works. <code>assert</code> is imported for you when an example uses it. Imports of your package are pointed at your sources, whatever the subpath: <code>my-lib</code>, <code>my-lib/lib/X</code>, <code>my-lib/es6/X</code> and <code>my-lib/X</code> all work.</li>
+</ol>
+<h2 id="configuration">Configuration</h2>
+<p>Settings come from <code>fp-ts-docs.json</code>, or else <code>docs-ts.json</code>, in the project directory. Every key is optional. Unknown keys are reported as warnings, and invalid values stop the run with an explanation.</p>
+<div class="table"><table>
+<thead><tr><th>Key</th><th>Default</th><th></th></tr></thead>
+<tbody>
+<tr><td><code>projectName</code></td><td><code>name</code> in <code>package.json</code></td><td>Shown in the site&#39;s header. Examples import the package by this name.</td></tr>
+<tr><td><code>projectHomepage</code></td><td><code>homepage</code> in <code>package.json</code>, else its repository URL</td><td>Linked from the header.</td></tr>
+<tr><td><code>srcDir</code></td><td><code>&quot;src&quot;</code></td><td>Where the sources are.</td></tr>
+<tr><td><code>outDir</code></td><td><code>&quot;docs&quot;</code></td><td>Where the documentation goes.</td></tr>
+<tr><td><code>exclude</code></td><td><code>[]</code></td><td>Globs of source files to skip, such as <code>&quot;src/internal/**&quot;</code>.</td></tr>
+<tr><td><code>enforceVersion</code></td><td><code>true</code></td><td>Require <code>@since</code> on every documented export.</td></tr>
+<tr><td><code>enforceDescriptions</code></td><td><code>false</code></td><td>Require a description on every export and module.</td></tr>
+<tr><td><code>enforceExamples</code></td><td><code>false</code></td><td>Require an <code>@example</code> on every export.</td></tr>
+<tr><td><code>enableSearch</code></td><td><code>true</code></td><td>Search in the HTML site and in the Jekyll theme.</td></tr>
+<tr><td><code>theme</code></td><td><code>&quot;pmarsceill/just-the-docs&quot;</code></td><td>Jekyll <code>remote_theme</code> for the Markdown output.</td></tr>
+<tr><td><code>parseCompilerOptions</code></td><td><code>{}</code></td><td>Compiler options over your tsconfig&#39;s, for reading the sources.</td></tr>
+<tr><td><code>examplesCompilerOptions</code></td><td><code>{}</code></td><td>Compiler options over your tsconfig&#39;s, for the examples.</td></tr>
+<tr><td><code>outputs</code></td><td><code>[&quot;html&quot;]</code></td><td>New. Any of <code>&quot;html&quot;</code>, <code>&quot;markdown&quot;</code> and <code>&quot;json&quot;</code>.</td></tr>
+<tr><td><code>runExamples</code></td><td><code>true</code></td><td>New. Set to <code>false</code> to skip type-checking and running the examples.</td></tr>
+<tr><td><code>exampleTimeout</code></td><td><code>30000</code></td><td>New. Milliseconds an example may run.</td></tr>
+<tr><td><code>tsconfig</code></td><td><code>&quot;tsconfig.json&quot;</code></td><td>New. The tsconfig to start from.</td></tr>
+<tr><td><code>sourceUrl</code></td><td>the GitHub or GitLab repository in <code>package.json</code>, at <code>blob/HEAD/</code></td><td>New. Base URL of the &quot;source&quot; links. Set to <code>false</code> to leave them out.</td></tr>
+<tr><td><code>printWidth</code></td><td><code>120</code></td><td>New. Width at which signatures break; at least 40.</td></tr>
+<tr><td><code>singleQuote</code></td><td><code>true</code></td><td>New. Quote style for string literals in signatures.</td></tr>
+</tbody>
+</table></div>
+<p>For example:</p>
+<pre class="code" data-language="json"><code>{
+  &quot;srcDir&quot;: &quot;lib&quot;,
+  &quot;exclude&quot;: [&quot;lib/internal*.ts&quot;],
+  &quot;outputs&quot;: [&quot;html&quot;, &quot;markdown&quot;]
+}</code></pre>
+<h2 id="writing-documentation">Writing documentation</h2>
+<p>The first JSDoc comment in a file documents the module. Each exported function, constant, type alias, interface and class is documented by the comment above it:</p>
+<pre class="code" data-language="ts"><code><span class="tok-comment">/**
+ * Transforms the value inside a `Some`.
+ *
+ * @example
+ * import { map, some } from &#39;my-lib/Option&#39;
+ *
+ * assert.deepStrictEqual(map((n: number) =&gt; n * 2)(some(1)), some(2))
+ *
+ * @category mapping
+ * @since 1.0.0
+ */</span>
+<span class="tok-keyword">export</span> <span class="tok-keyword">const</span> <span class="tok-declaration">map</span> <span class="tok-punctuation">=</span> <span class="tok-punctuation">&lt;</span><span class="tok-type">A</span><span class="tok-punctuation">,</span> <span class="tok-type">B</span><span class="tok-punctuation">&gt;</span><span class="tok-punctuation">(</span>f<span class="tok-punctuation">:</span> <span class="tok-punctuation">(</span>a<span class="tok-punctuation">:</span> <span class="tok-type">A</span><span class="tok-punctuation">)</span> <span class="tok-punctuation">=&gt;</span> <span class="tok-type">B</span><span class="tok-punctuation">)</span> <span class="tok-punctuation">=&gt;</span> <span class="tok-punctuation">(</span>fa<span class="tok-punctuation">:</span> <span class="tok-type">Option</span><span class="tok-punctuation">&lt;</span><span class="tok-type">A</span><span class="tok-punctuation">&gt;</span><span class="tok-punctuation">)</span><span class="tok-punctuation">:</span> <span class="tok-type">Option</span><span class="tok-punctuation">&lt;</span><span class="tok-type">B</span><span class="tok-punctuation">&gt;</span> <span class="tok-punctuation">=&gt;</span> <span class="tok-punctuation">...</span></code></pre>
+<div class="table"><table>
+<thead><tr><th>Tag</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>@since</code></td><td>The version that added it.</td></tr>
+<tr><td><code>@category</code></td><td>Groups declarations on the page. Without one, they go under <code>utils</code>.</td></tr>
+<tr><td><code>@example</code></td><td>Code shown on the page, type-checked and run. Repeat it for several examples.</td></tr>
+<tr><td><code>@deprecated</code></td><td>Strikes the name through and adds a badge.</td></tr>
+<tr><td><code>@internal</code>, <code>@ignore</code></td><td>Leaves the declaration out.</td></tr>
+</tbody>
+</table></div>
+<p>Class pages also list static methods, methods and public instance properties, each with its own comment.</p>
+<p>A re-export is documented by a comment on each name, as in docs-ts. The comment above <code>export {</code> only covers the first name:</p>
+<pre class="code" data-language="ts"><code><span class="tok-keyword">export</span> <span class="tok-punctuation">{</span>
+  <span class="tok-comment">/**
+   * @since 1.0.0
+   */</span>
+  map<span class="tok-punctuation">,</span>
+  <span class="tok-comment">/**
+   * @since 1.0.0
+   */</span>
+  flatMap<span class="tok-punctuation">,</span>
+<span class="tok-punctuation">}</span> <span class="tok-keyword">from</span> <span class="tok-string">&quot;./internal.ts&quot;</span><span class="tok-punctuation">;</span></code></pre>
+<p>The checks report every problem at once:</p>
+<ul>
+<li>a module without a comment, when <code>enforceVersion</code> or <code>enforceDescriptions</code> is on;</li>
+<li>a re-exported name without a comment;</li>
+<li>a missing <code>@since</code>, when <code>enforceVersion</code> is on;</li>
+<li>an empty <code>@category</code>;</li>
+<li>a missing description, when <code>enforceDescriptions</code> is on;</li>
+<li>a missing <code>@example</code>, when <code>enforceExamples</code> is on.</li>
+</ul>
+<h2 id="examples">Examples</h2>
+<p>Every <code>@example</code> is compiled as an ES module of its own. It uses your tsconfig plus <code>examplesCompilerOptions</code>, with <code>noUnusedLocals</code> and <code>noUnusedParameters</code> off; without a tsconfig, it uses strict mode. Each example then runs on its own, up to eight at a time. When fp-ts-docs runs in your project&#39;s folder, as the command line does, each example gets a fresh worker thread: its own modules and globals, but the process&#39;s working directory, so <code>process.chdir()</code> is not available. Otherwise each example gets a Node process started in your project&#39;s folder.</p>
+<ul>
+<li>An example passes when it finishes without throwing. Use <code>assert</code> to check results.</li>
+<li>Packages resolve from your project, so examples can import anything your library depends on.</li>
+<li>Each example has <code>exampleTimeout</code> milliseconds to finish. A failure or a timeout names the file, the declaration and the example, with line numbers inside the example:</li>
+</ul>
+<pre class="code"><code>src<span class="tok-punctuation">/</span>index<span class="tok-punctuation">.</span>ts#inc example <span class="tok-number">1</span> failed<span class="tok-punctuation">:</span>
+  <span class="tok-type">AssertionError</span> <span class="tok-punctuation">[</span><span class="tok-type">ERR_ASSERTION</span><span class="tok-punctuation">]</span><span class="tok-punctuation">:</span> <span class="tok-type">Expected</span> values to be strictly equal<span class="tok-punctuation">:</span>
+
+  <span class="tok-number">2</span> <span class="tok-punctuation">!==</span> <span class="tok-number">3</span>
+
+      at <span class="tok-punctuation">&lt;</span>anonymous<span class="tok-punctuation">&gt;</span> <span class="tok-punctuation">(</span>example<span class="tok-punctuation">:</span><span class="tok-number">3</span><span class="tok-punctuation">:</span><span class="tok-number">8</span><span class="tok-punctuation">)</span></code></pre>
+<p>Turn examples off with <code>--no-examples</code> or <code>&quot;runExamples&quot;: false</code>.</p>
+<h2 id="outputs">Outputs</h2>
+<h3 id="html"><code>html</code></h3>
+<p>A static site in <code>outDir</code>. It needs no Jekyll and works from <code>file://</code> as well as from GitHub Pages.</p>
+<ul>
+<li><code>index.html</code>: your <code>docs/index.md</code> with its front matter removed, or else your README.</li>
+<li><code>modules/index.html</code>: every module.</li>
+<li><code>modules/&lt;Module&gt;.ts.html</code>: one page per module, at docs-ts&#39;s URLs and anchors.</li>
+<li><code>assets/</code>: the style, the script and the search index.</li>
+<li><code>.nojekyll</code>, unless the Markdown output is also on.</li>
+</ul>
+<p>Pages have a module sidebar and an outline of the current page. They also have:</p>
+<ul>
+<li>light and dark mode;</li>
+<li>search over every module and export (<code>/</code> or <code>Ctrl</code>/<code>⌘</code> <code>K</code>);</li>
+<li>highlighted signatures in which type names link to their documentation, also when written through a namespace import of another module (<code>M.Module</code>);</li>
+<li>copy buttons on code blocks;</li>
+<li><code>since</code> and <code>deprecated</code> badges;</li>
+<li>links to the source.</li>
+</ul>
+<p>The HTML theme is built in. <code>theme</code> only applies to the Markdown output.</p>
+<h3 id="markdown"><code>markdown</code></h3>
+<p>docs-ts&#39;s Jekyll site:</p>
+<ul>
+<li><code>modules/&lt;Module&gt;.ts.md</code>, with docs-ts&#39;s front matter, table of contents and layout;</li>
+<li><code>index.md</code> and <code>modules/index.md</code>, only when they don&#39;t exist yet;</li>
+<li><code>_config.yml</code>, created, or updated in place for <code>remote_theme</code>, <code>search_enabled</code> and the header link.</li>
+</ul>
+<h3 id="json"><code>json</code></h3>
+<p><code>api.json</code>: <code>{ schemaVersion, project, modules }</code>, with every parsed module, declaration, signature, example and source location, and the names each module imports other modules under. Missing values are <code>null</code>. <code>schemaVersion</code> changes when a change to the format could break a reader; a new field does not change it.</p>
+<p>Every output first removes its own stale pages, so a deleted module&#39;s page goes away.</p>
+<h2 id="as-a-library">As a library</h2>
+<pre class="code" data-language="ts"><code><span class="tok-keyword">import</span> <span class="tok-punctuation">*</span> <span class="tok-keyword">as</span> <span class="tok-type">RTE</span> <span class="tok-keyword">from</span> <span class="tok-string">&quot;fp-ts/lib/ReaderTaskEither.js&quot;</span><span class="tok-punctuation">;</span>
+<span class="tok-keyword">import</span> <span class="tok-punctuation">*</span> <span class="tok-keyword">as</span> <span class="tok-type">TE</span> <span class="tok-keyword">from</span> <span class="tok-string">&quot;fp-ts/lib/TaskEither.js&quot;</span><span class="tok-punctuation">;</span>
+<span class="tok-keyword">import</span> <span class="tok-punctuation">{</span> flow<span class="tok-punctuation">,</span> pipe <span class="tok-punctuation">}</span> <span class="tok-keyword">from</span> <span class="tok-string">&quot;fp-ts/lib/function.js&quot;</span><span class="tok-punctuation">;</span>
+<span class="tok-keyword">import</span> <span class="tok-punctuation">{</span> <span class="tok-type">Docs</span><span class="tok-punctuation">,</span> <span class="tok-type">FileSystem</span><span class="tok-punctuation">,</span> <span class="tok-type">Logger</span> <span class="tok-punctuation">}</span> <span class="tok-keyword">from</span> <span class="tok-string">&quot;fp-ts-docs&quot;</span><span class="tok-punctuation">;</span>
+
+<span class="tok-keyword">const</span> <span class="tok-declaration">capabilities</span> <span class="tok-punctuation">=</span> <span class="tok-punctuation">{</span>
+  cwd<span class="tok-punctuation">:</span> process<span class="tok-punctuation">.</span><span class="tok-function">cwd</span><span class="tok-punctuation">(</span><span class="tok-punctuation">)</span><span class="tok-punctuation">,</span>
+  fileSystem<span class="tok-punctuation">:</span> FileSystem<span class="tok-punctuation">.</span>nodeFileSystem<span class="tok-punctuation">,</span>
+  logger<span class="tok-punctuation">:</span> Logger<span class="tok-punctuation">.</span><span class="tok-function">consoleLogger</span><span class="tok-punctuation">(</span><span class="tok-builtin">false</span><span class="tok-punctuation">)</span><span class="tok-punctuation">,</span>
+<span class="tok-punctuation">}</span><span class="tok-punctuation">;</span>
+
+<span class="tok-comment">// The whole run, JSON only and without running the examples, summed up.</span>
+<span class="tok-keyword">const</span> <span class="tok-declaration">documentJson</span> <span class="tok-punctuation">=</span> <span class="tok-function">flow</span><span class="tok-punctuation">(</span>
+  Docs<span class="tok-punctuation">.</span><span class="tok-function">generate</span><span class="tok-punctuation">(</span><span class="tok-punctuation">{</span> overrides<span class="tok-punctuation">:</span> <span class="tok-punctuation">{</span> outputs<span class="tok-punctuation">:</span> <span class="tok-punctuation">[</span><span class="tok-string">&quot;json&quot;</span><span class="tok-punctuation">]</span><span class="tok-punctuation">,</span> runExamples<span class="tok-punctuation">:</span> <span class="tok-builtin">false</span> <span class="tok-punctuation">}</span> <span class="tok-punctuation">}</span><span class="tok-punctuation">)</span><span class="tok-punctuation">,</span>
+  TE<span class="tok-punctuation">.</span><span class="tok-function">match</span><span class="tok-punctuation">(</span>
+    <span class="tok-punctuation">(</span>error<span class="tok-punctuation">)</span> <span class="tok-punctuation">=&gt;</span> <span class="tok-string">`Failed: ${error}`</span><span class="tok-punctuation">,</span>
+    <span class="tok-punctuation">(</span><span class="tok-punctuation">{</span> modules<span class="tok-punctuation">,</span> written <span class="tok-punctuation">}</span><span class="tok-punctuation">)</span> <span class="tok-punctuation">=&gt;</span>
+      <span class="tok-string">`Documented ${modules.length} modules in ${written.length} files`</span><span class="tok-punctuation">,</span>
+  <span class="tok-punctuation">)</span><span class="tok-punctuation">,</span>
+<span class="tok-punctuation">)</span><span class="tok-punctuation">;</span>
+
+console<span class="tok-punctuation">.</span><span class="tok-function">log</span><span class="tok-punctuation">(</span><span class="tok-keyword">await</span> <span class="tok-function">documentJson</span><span class="tok-punctuation">(</span>capabilities<span class="tok-punctuation">)</span><span class="tok-punctuation">(</span><span class="tok-punctuation">)</span><span class="tok-punctuation">)</span><span class="tok-punctuation">;</span>
+
+<span class="tok-comment">// Some of the stages: read the configuration, then find, parse and check the modules.</span>
+<span class="tok-keyword">const</span> <span class="tok-declaration">checkModules</span> <span class="tok-punctuation">=</span> <span class="tok-function">pipe</span><span class="tok-punctuation">(</span>
+  Docs<span class="tok-punctuation">.</span>discover<span class="tok-punctuation">,</span>
+  RTE<span class="tok-punctuation">.</span><span class="tok-function">chain</span><span class="tok-punctuation">(</span>Docs<span class="tok-punctuation">.</span>parse<span class="tok-punctuation">)</span><span class="tok-punctuation">,</span>
+  RTE<span class="tok-punctuation">.</span><span class="tok-function">chain</span><span class="tok-punctuation">(</span>Docs<span class="tok-punctuation">.</span>check<span class="tok-punctuation">)</span><span class="tok-punctuation">,</span>
+<span class="tok-punctuation">)</span><span class="tok-punctuation">;</span>
+
+<span class="tok-keyword">const</span> <span class="tok-declaration">modules</span> <span class="tok-punctuation">=</span> <span class="tok-keyword">await</span> <span class="tok-function">pipe</span><span class="tok-punctuation">(</span>
+  Docs<span class="tok-punctuation">.</span><span class="tok-function">readConfig</span><span class="tok-punctuation">(</span><span class="tok-punctuation">)</span><span class="tok-punctuation">,</span>
+  RTE<span class="tok-punctuation">.</span><span class="tok-function">chainTaskEitherK</span><span class="tok-punctuation">(</span><span class="tok-punctuation">(</span>config<span class="tok-punctuation">)</span> <span class="tok-punctuation">=&gt;</span> <span class="tok-function">checkModules</span><span class="tok-punctuation">(</span><span class="tok-punctuation">{</span> <span class="tok-punctuation">...</span>capabilities<span class="tok-punctuation">,</span> config <span class="tok-punctuation">}</span><span class="tok-punctuation">)</span><span class="tok-punctuation">)</span><span class="tok-punctuation">,</span>
+<span class="tok-punctuation">)</span><span class="tok-punctuation">(</span>capabilities<span class="tok-punctuation">)</span><span class="tok-punctuation">(</span><span class="tok-punctuation">)</span><span class="tok-punctuation">;</span>
+<span class="tok-comment">// Either&lt;string, ReadonlyArray&lt;Module&gt;&gt;</span></code></pre>
+<p><code>generate</code> reads the configuration, finds and parses the sources, runs the checks and the examples, renders, and writes. Each stage is exported on its own (<code>Docs.readConfig</code>, <code>Docs.discover</code>, <code>Docs.parse</code>, <code>Docs.check</code>, <code>Examples.checkExamples</code>, <code>Docs.render</code>, <code>Docs.write</code>) as a <code>ReaderTaskEither</code>, so stages compose with <code>pipe</code> and <code>RTE.chain</code>. The renderers are exported too (<code>Html.renderer</code>, <code>Markdown.renderer</code>, <code>Json.renderer</code>). To replace one, pass your own <code>Renderer</code> in <code>generate</code>&#39;s second argument.</p>
+<p><code>FileSystem</code> and <code>Logger</code> are interfaces, so tests can run the whole generator without touching the disk.</p>
+<p>The <a href="https://velocityzen.github.io/fp-ts-docs/">API reference</a> describes every module and export.</p>
+<h2 id="development">Development</h2>
+<pre class="code" data-language="bash"><code>npm install</code></pre>
+<div class="table"><table>
+<thead><tr><th>Script</th><th></th></tr></thead>
+<tbody>
+<tr><td><code>npm run compile</code></td><td>Type-check everything, tests included.</td></tr>
+<tr><td><code>npm run lint</code></td><td>ESLint, with typescript-eslint&#39;s strict and stylistic type-checked rules.</td></tr>
+<tr><td><code>npm run format</code></td><td>Check the formatting with Prettier.</td></tr>
+<tr><td><code>npm run build</code></td><td>Compile <code>src</code> to <code>dist</code>.</td></tr>
+<tr><td><code>npm run check:package</code></td><td>Check the built package with publint and Are the Types Wrong, then load it through its exports map and run the command line.</td></tr>
+<tr><td><code>npm test</code></td><td>Unit tests and properties.</td></tr>
+<tr><td><code>npm run test:unit</code></td><td>Vitest unit tests.</td></tr>
+<tr><td><code>npm run test:props</code></td><td><a href="https://github.com/hegeldev/hegel">Hegel</a> properties, 100 cases each.</td></tr>
+<tr><td><code>npm run test:nightly</code></td><td>The properties with 2000 cases each.</td></tr>
+<tr><td><code>npm run test:fuzz</code></td><td>Fuzz every parser and renderer: generated and broken modules, hostile text with a time budget, any JSON as configuration. 300 cases each; <code>FUZZ_CASES=20000</code> for a long run.</td></tr>
+<tr><td><code>npm run bench</code></td><td>Benchmark each stage and the text processors on synthetic libraries, a small one and one the size of fp-ts.</td></tr>
+<tr><td><code>npm run profile</code></td><td>Profile whole runs on a synthetic library and print where the time goes, by area and by function. Options: <code>--modules</code>, <code>--declarations</code>, <code>--examples</code> (the share of declarations with one), <code>--runs</code>, <code>--top</code>.</td></tr>
+<tr><td><code>npm run docs</code></td><td>Document fp-ts-docs with itself, into <code>docs</code>, which GitHub Pages serves as the <a href="https://velocityzen.github.io/fp-ts-docs/">API reference</a>. Commit the result with the change: CI fails when <code>docs</code> is out of date.</td></tr>
+<tr><td><code>npm run release</code></td><td>Test, lint and build, then release with <a href="https://github.com/release-it/release-it">release-it</a>: bump the version, publish to npm, tag, push, and create a GitHub release with <code>RELEASE.md</code> as its notes. It stops before publishing when <code>RELEASE.md</code> does not mention the new version.</td></tr>
+</tbody>
+</table></div>
+<p>The code is written with <a href="https://github.com/gcanti/fp-ts">fp-ts</a>, <a href="https://github.com/gcanti/io-ts">io-ts</a> and <a href="https://github.com/velocityzen/fp-ts-iterators">fp-ts-iterators</a>. Each stage is a <code>ReaderTaskEither</code> over the environment, and all compiler access goes through <code>src/typescript.ts</code>. Tests run against the libraries in <code>tests/fixtures</code>. Markdown pages are compared with the snapshots in <code>tests/__snapshots__</code>. The properties and fuzzers draw from wide inputs on purpose (any Unicode, lone surrogates, control characters, CRLF, every corner of TypeScript&#39;s type syntax), and Hegel keeps the failing cases it finds in <code>.hegel/</code>. Benchmarks and the profiler build their libraries with <code>bench/library.ts</code>.</p>
+<h2 id="license">License</h2>
+<p>MIT</p></div></main>
+<aside class="toc"></aside>
+</div>
+<div class="search" hidden><div class="search-backdrop"></div><div class="search-panel" role="dialog" aria-modal="true" aria-label="Search">
+<input class="search-input" type="search" placeholder="Search the API" autocomplete="off" spellcheck="false" aria-label="Search the API">
+<ul class="search-results" role="listbox"></ul>
+<div class="search-help"><kbd>↑</kbd><kbd>↓</kbd> to move, <kbd>Enter</kbd> to open, <kbd>Esc</kbd> to close</div>
+</div></div>
+<footer class="footer">Generated by <a href="https://github.com/velocityzen/fp-ts-docs">fp-ts-docs</a></footer>
+</body>
+</html>

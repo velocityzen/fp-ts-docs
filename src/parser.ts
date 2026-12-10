@@ -37,6 +37,9 @@ import {
 } from "./typescript.ts";
 
 /**
+ * What a parser reads: the project directory, the source directory, the file
+ * being parsed and the type checker.
+ *
  * @category model
  * @since 0.1.0
  */
@@ -49,12 +52,17 @@ export interface ParserEnv {
 }
 
 /**
+ * The problems a parser found, at least one.
+ *
  * @category model
  * @since 0.1.0
  */
 export type Errors = RNEA.ReadonlyNonEmptyArray<string>;
 
 /**
+ * Reads part of a source file. Parsers collect every error instead of
+ * stopping at the first.
+ *
  * @category model
  * @since 0.1.0
  */
@@ -167,6 +175,9 @@ const parseInterface = (node: ts.InterfaceDeclaration): Parser<M.Interface> =>
   );
 
 /**
+ * Exported interfaces, sorted by name. `@internal` and `@ignore` ones are
+ * left out.
+ *
  * @category parsers
  * @since 0.1.0
  */
@@ -182,6 +193,9 @@ export const parseInterfaces: Parser<ReadonlyArray<M.Interface>> = pipe(
 // -------------------------------------------------------------------------------------
 
 /**
+ * Exported type aliases, sorted by name. `@internal` and `@ignore` ones are
+ * left out.
+ *
  * @category parsers
  * @since 0.1.0
  */
@@ -527,6 +541,9 @@ const parseClass =
   };
 
 /**
+ * Exported classes, with their methods and properties, sorted by name.
+ * `@internal` and `@ignore` ones are left out.
+ *
  * @category parsers
  * @since 0.1.0
  */
@@ -654,6 +671,61 @@ export const parseExports: Parser<ReadonlyArray<M.Export>> = pipe(
 );
 
 // -------------------------------------------------------------------------------------
+// namespaces
+// -------------------------------------------------------------------------------------
+
+const importedNames = (
+  statement: ts.Statement,
+): ReadonlyArray<ts.Identifier> => {
+  if (!ts.isImportDeclaration(statement)) return [];
+  const bindings = statement.importClause?.namedBindings;
+  if (bindings === undefined) return [];
+  return ts.isNamespaceImport(bindings)
+    ? [bindings.name]
+    : bindings.elements.map((element) => element.name);
+};
+
+/** The source file a name stands for, when it is an alias of a whole module. */
+const aliasedModule = (
+  checker: ts.TypeChecker,
+  name: ts.Identifier,
+): O.Option<ts.SourceFile> =>
+  pipe(
+    O.fromNullable(checker.getSymbolAtLocation(name)),
+    O.filter((symbol) => (symbol.flags & ts.SymbolFlags.Alias) !== 0),
+    O.map((symbol) => checker.getAliasedSymbol(symbol)),
+    O.chain((symbol) =>
+      O.fromNullable(symbol.valueDeclaration ?? symbol.declarations?.[0]),
+    ),
+    O.filter(ts.isSourceFile),
+  );
+
+/**
+ * The names the module imports other source modules under: `M` in
+ * `import * as M from "./model.ts"`, and namespaces imported from a module
+ * that re-exports them with `export * as`. Modules outside `srcDir`, packages
+ * included, are left out.
+ *
+ * @category parsers
+ * @since 0.1.1
+ */
+export const parseNamespaces: Parser<ReadonlyArray<M.Namespace>> = RE.asks(
+  (env: ParserEnv) =>
+    pipe(
+      env.sourceFile.statements,
+      RA.flatMap(importedNames),
+      RA.filterMap((name) =>
+        pipe(
+          aliasedModule(env.checker, name),
+          O.chain((file) => modulePath(env, file)),
+          O.filter((target) => !target.includes("node_modules")),
+          O.map((target) => M.Namespace(name.text, target)),
+        ),
+      ),
+    ),
+);
+
+// -------------------------------------------------------------------------------------
 // modules
 // -------------------------------------------------------------------------------------
 
@@ -676,6 +748,8 @@ export const parseModuleDocumentation: Parser<M.Documentable> = RE.asks(
 );
 
 /**
+ * The whole module: its documentation and every documented export.
+ *
  * @category parsers
  * @since 0.1.0
  */
@@ -688,6 +762,7 @@ export const parseModule: Parser<M.Module> = pipe(
     classes: parseClasses,
     constants: parseConstants,
     exports: parseExports,
+    namespaces: parseNamespaces,
   }),
   RE.chainW((parts) =>
     RE.asks((env: ParserEnv) => {
@@ -704,6 +779,7 @@ export const parseModule: Parser<M.Module> = pipe(
         parts.typeAliases,
         parts.constants,
         parts.exports,
+        parts.namespaces,
       );
     }),
   ),

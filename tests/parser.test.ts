@@ -88,6 +88,20 @@ describe("declarations", () => {
   });
 });
 
+describe("namespaces", () => {
+  test("record the names a module imports other source modules under, and not packages", () => {
+    const things = moduleNamed(parseFixture("namespaces"), "things");
+    expect(things.namespaces).toEqual([
+      { name: "S", target: ["shapes.ts"] },
+      { name: "Shapes", target: ["shapes.ts"] },
+    ]);
+  });
+
+  test("a module that imports none has none", () => {
+    expect(maybe.namespaces).toEqual([]);
+  });
+});
+
 describe("exports", () => {
   const index = moduleNamed(modules, "index");
 

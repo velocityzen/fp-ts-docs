@@ -24,12 +24,17 @@ export interface Location {
 }
 
 /**
+ * The code of an `@example` block.
+ *
  * @category model
  * @since 0.1.0
  */
 export type Example = string;
 
 /**
+ * What every documented item has: its name, what its doc comment says, and
+ * where it is written.
+ *
  * @category model
  * @since 0.1.0
  */
@@ -46,6 +51,8 @@ export interface Documentable {
 }
 
 /**
+ * A documented source file and its exported declarations.
+ *
  * @category model
  * @since 0.1.0
  */
@@ -60,9 +67,27 @@ export interface Module extends Documentable {
   readonly typeAliases: ReadonlyArray<TypeAlias>;
   readonly constants: ReadonlyArray<Constant>;
   readonly exports: ReadonlyArray<Export>;
+  /** The names this module imports other source modules under, so `M.Module` in a signature can link to the right `Module`. */
+  readonly namespaces: ReadonlyArray<Namespace>;
 }
 
 /**
+ * A name a module imports another source module under: `M` in
+ * `import * as M from "./model.ts"`, or a namespace that a module re-exports
+ * with `export * as`. `target` is that module, relative to `srcDir`.
+ *
+ * @category model
+ * @since 0.1.1
+ */
+export interface Namespace {
+  readonly name: string;
+  readonly target: ReadonlyArray<string>;
+}
+
+/**
+ * An exported class: its declaration with the constructor, and its methods,
+ * static methods and properties.
+ *
  * @category model
  * @since 0.1.0
  */
@@ -75,6 +100,8 @@ export interface Class extends Documentable {
 }
 
 /**
+ * A class method, with a signature for each overload.
+ *
  * @category model
  * @since 0.1.0
  */
@@ -83,6 +110,8 @@ export interface Method extends Documentable {
 }
 
 /**
+ * A class property.
+ *
  * @category model
  * @since 0.1.0
  */
@@ -91,6 +120,8 @@ export interface Property extends Documentable {
 }
 
 /**
+ * An exported interface, with its body as written.
+ *
  * @category model
  * @since 0.1.0
  */
@@ -100,6 +131,9 @@ export interface Interface extends Documentable {
 }
 
 /**
+ * An exported function, or a `const` initialized with one, with a signature
+ * for each overload.
+ *
  * @category model
  * @since 0.1.0
  */
@@ -109,6 +143,8 @@ export interface Function extends Documentable {
 }
 
 /**
+ * An exported type alias, as written.
+ *
  * @category model
  * @since 0.1.0
  */
@@ -118,6 +154,8 @@ export interface TypeAlias extends Documentable {
 }
 
 /**
+ * An exported `const` that is not a function, with its type.
+ *
  * @category model
  * @since 0.1.0
  */
@@ -150,6 +188,8 @@ export type Printable =
   Class | Constant | Export | Function | Interface | TypeAlias;
 
 /**
+ * Constructs a `Documentable`; `comment` and `location` default to `None`.
+ *
  * @category constructors
  * @since 0.1.0
  */
@@ -174,6 +214,8 @@ export const Documentable = (
 });
 
 /**
+ * Constructs a `Module`; `namespaces` defaults to none.
+ *
  * @category constructors
  * @since 0.1.0
  */
@@ -187,6 +229,7 @@ export const Module = (
   typeAliases: ReadonlyArray<TypeAlias>,
   constants: ReadonlyArray<Constant>,
   exports: ReadonlyArray<Export>,
+  namespaces: ReadonlyArray<Namespace> = [],
 ): Module => ({
   ...documentable,
   path,
@@ -197,9 +240,23 @@ export const Module = (
   typeAliases,
   constants,
   exports,
+  namespaces,
 });
 
 /**
+ * Constructs a `Namespace`.
+ *
+ * @category constructors
+ * @since 0.1.1
+ */
+export const Namespace = (
+  name: string,
+  target: ReadonlyArray<string>,
+): Namespace => ({ name, target });
+
+/**
+ * Constructs a `Class`.
+ *
  * @category constructors
  * @since 0.1.0
  */
@@ -219,6 +276,8 @@ export const Class = (
 });
 
 /**
+ * Constructs a `Constant`.
+ *
  * @category constructors
  * @since 0.1.0
  */
@@ -232,6 +291,8 @@ export const Constant = (
 });
 
 /**
+ * Constructs a `Method`.
+ *
  * @category constructors
  * @since 0.1.0
  */
@@ -244,6 +305,8 @@ export const Method = (
 });
 
 /**
+ * Constructs a `Property`.
+ *
  * @category constructors
  * @since 0.1.0
  */
@@ -256,6 +319,8 @@ export const Property = (
 });
 
 /**
+ * Constructs an `Interface`.
+ *
  * @category constructors
  * @since 0.1.0
  */
@@ -269,6 +334,8 @@ export const Interface = (
 });
 
 /**
+ * Constructs a `Function`.
+ *
  * @category constructors
  * @since 0.1.0
  */
@@ -282,6 +349,8 @@ export const Function = (
 });
 
 /**
+ * Constructs a `TypeAlias`.
+ *
  * @category constructors
  * @since 0.1.0
  */
@@ -295,6 +364,8 @@ export const TypeAlias = (
 });
 
 /**
+ * Constructs an `Export`.
+ *
  * @category constructors
  * @since 0.1.0
  */
@@ -316,6 +387,8 @@ export const ordModule: Ord.Ord<Module> = pipe(
 );
 
 /**
+ * Anything named, by name.
+ *
  * @category instances
  * @since 0.1.0
  */

@@ -10,6 +10,9 @@ import * as RA from "fp-ts/lib/ReadonlyArray.js";
 import { flow, pipe } from "fp-ts/lib/function.js";
 
 /**
+ * A block tag such as `@since 0.1.0`: its title without the `@`, and its text,
+ * `None` when it has none.
+ *
  * @category model
  * @since 0.1.0
  */
@@ -19,6 +22,8 @@ export interface Tag {
 }
 
 /**
+ * A parsed doc comment: the text before the first tag, and the tags in order.
+ *
  * @category model
  * @since 0.1.0
  */
@@ -199,6 +204,8 @@ export const getTags =
     );
 
 /**
+ * Whether the comment has at least one tag with the given title.
+ *
  * @category utils
  * @since 0.1.0
  */

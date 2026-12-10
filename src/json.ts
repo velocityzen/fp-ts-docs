@@ -35,6 +35,9 @@ const replacer = (_key: string, value: unknown): unknown =>
   isOption(value) ? (value._tag === "Some" ? value.value : null) : value;
 
 /**
+ * The documentation model as JSON text: the schema version, the project, and
+ * every module, with `None` written as `null`.
+ *
  * @category printers
  * @since 0.1.0
  */
@@ -57,6 +60,8 @@ export const printJson = (
   )}\n`;
 
 /**
+ * Writes `outDir/api.json`.
+ *
  * @category renderers
  * @since 0.1.0
  */

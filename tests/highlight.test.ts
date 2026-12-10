@@ -14,11 +14,30 @@ describe("highlight", () => {
 
   test("links type names, but not namespaces or what follows a dot", () => {
     const html = highlight("(a: Maybe<A>, b: M.Maybe<A>) => Maybe<B>", {
-      link: (name) => (name === "Maybe" ? O.some("#maybe") : O.none),
+      link: (name, qualifier) =>
+        name === "Maybe" && qualifier === undefined ? O.some("#maybe") : O.none,
     });
     expect(html.match(/<a href="#maybe">Maybe<\/a>/g)?.length).toBe(2);
     expect(html).toContain(
       'M<span class="tok-punctuation">.</span><span class="tok-type">Maybe</span>',
+    );
+  });
+
+  test("asks about a name after one namespace with that namespace, and not after two", () => {
+    const asked: Array<readonly [string, string | undefined]> = [];
+    const html = highlight("(a: M.Maybe<A>, b: x.M.Maybe) => B", {
+      link: (name, qualifier) => {
+        asked.push([name, qualifier]);
+        return qualifier === "M" ? O.some("Maybe.html#maybe") : O.none;
+      },
+    });
+    expect(asked).toEqual([
+      ["Maybe", "M"],
+      ["A", undefined],
+      ["B", undefined],
+    ]);
+    expect(html).toContain(
+      'M<span class="tok-punctuation">.</span><span class="tok-type"><a href="Maybe.html#maybe">Maybe</a></span>',
     );
   });
 

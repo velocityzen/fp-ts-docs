@@ -1,0 +1,16 @@
+{
+  "projectHomepage": "https://github.com/velocityzen/fp-ts-docs",
+  "exclude": [
+    "src/bin.ts",
+    "src/example-hooks.ts",
+    "src/example-worker.ts",
+    "src/highlight.ts",
+    "src/markup.ts",
+    "src/outline.ts",
+    "src/slug.ts",
+    "src/tokens.ts",
+    "src/typescript.ts"
+  ],
+  "enforceDescriptions": true,
+  "outputs": ["html"]
+}

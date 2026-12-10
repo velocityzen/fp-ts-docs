@@ -208,6 +208,10 @@ export interface Prepared {
 }
 
 /**
+ * Turns examples into virtual source files next to the project: imports of the
+ * package itself point to `srcDir`, and `assert` is imported when an example
+ * uses it without importing it.
+ *
  * @category utils
  * @since 0.1.0
  */
@@ -311,6 +315,8 @@ export interface Entry {
 }
 
 /**
+ * What `compile` produces: the emitted files, and an entry for each example.
+ *
  * @category model
  * @since 0.1.0
  */

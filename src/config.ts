@@ -20,6 +20,9 @@ import * as D from "io-ts/lib/Decoder.js";
 export type Output = "html" | "markdown" | "json";
 
 /**
+ * The settings of a run: `getDefaultConfig`'s defaults, with the configuration
+ * file and the command line applied over them by `resolve`.
+ *
  * @category model
  * @since 0.1.0
  */
@@ -80,11 +83,13 @@ const knownKeys = [
 ] as const;
 
 /**
- * @category decoders
+ * The longest delay a Node timer takes, and so the longest `exampleTimeout`:
+ * 2³¹ - 1 ms, about 24.8 days.
+ *
+ * @category constants
  * @since 0.1.0
  */
-export /** The longest delay a Node timer takes: 2³¹ - 1 ms, about 24.8 days. */
-const MAX_TIMEOUT = 2_147_483_647;
+export const MAX_TIMEOUT = 2_147_483_647;
 
 const ConfigDecoder = D.partial({
   projectName: D.string,
@@ -131,6 +136,10 @@ const ConfigDecoder = D.partial({
 export type ConfigFile = D.TypeOf<typeof ConfigDecoder>;
 
 /**
+ * Decodes a configuration file's contents. Every key is optional, and an
+ * invalid value is a `Left` that explains it. Unknown keys are dropped:
+ * `unknownKeys` finds them.
+ *
  * @category decoders
  * @since 0.1.0
  */
@@ -176,12 +185,17 @@ export const PackageJsonDecoder = pipe(
 );
 
 /**
+ * What the tool reads from `package.json`: `name`, and `homepage` and
+ * `repository` when they are there.
+ *
  * @category model
  * @since 0.1.0
  */
 export type PackageJson = D.TypeOf<typeof PackageJsonDecoder>;
 
 /**
+ * Decodes `package.json`, or explains what is missing or invalid.
+ *
  * @category decoders
  * @since 0.1.0
  */

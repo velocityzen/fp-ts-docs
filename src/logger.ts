@@ -1,10 +1,15 @@
 /**
+ * Where the pipeline's messages go, as a capability: the console, or memory
+ * for tests.
+ *
  * @since 0.1.0
  */
 import type * as IO from "fp-ts/lib/IO.js";
 import { styleText } from "node:util";
 
 /**
+ * Four levels of messages, each written by an `IO`.
+ *
  * @category model
  * @since 0.1.0
  */

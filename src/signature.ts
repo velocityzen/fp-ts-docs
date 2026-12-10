@@ -14,6 +14,9 @@ import { pipe } from "fp-ts/lib/function.js";
 import { type Token, tokenize } from "./tokens.ts";
 
 /**
+ * How signatures are laid out: the line width, and the quote for string
+ * literals.
+ *
  * @category model
  * @since 0.1.0
  */

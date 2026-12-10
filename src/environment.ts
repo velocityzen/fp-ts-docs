@@ -12,6 +12,9 @@ import type { Module } from "./model.ts";
 import type { SourceFiles } from "./typescript.ts";
 
 /**
+ * What a run needs from the outside world: the project directory, a file
+ * system and a logger. Swap them to run the generator in memory.
+ *
  * @category model
  * @since 0.1.0
  */
@@ -22,6 +25,9 @@ export interface Capabilities {
 }
 
 /**
+ * `Capabilities` plus the resolved configuration: what every stage after
+ * `readConfig`, and every renderer, runs with.
+ *
  * @category model
  * @since 0.1.0
  */
