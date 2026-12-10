@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { escapeHtml } from "../../src/highlight.ts";
 import { markdownToHtml } from "../../src/markup.ts";
 import { slug, slugger } from "../../src/slug.ts";
-import { anyText, soup } from "./support.ts";
+import { anyText, count, pick, soup } from "./support.ts";
 
 const html = (markdown: string) =>
   markdownToHtml(markdown, { code: escapeHtml });
@@ -24,6 +24,161 @@ test("without HTML in the source, the only tags are the converter's own", () => 
       tc.draw(gs.booleans()) ? soup(tc, 80) : anyText(tc)
     ).replace(/</g, "");
     expect(html(source)).not.toMatch(OWN_TAGS);
+  });
+});
+
+/** Inline markup as a tree, to write as Markdown and expect back as HTML. */
+type Inline =
+  | { readonly kind: "word" | "code"; readonly text: string }
+  | {
+      readonly kind: "link" | "em" | "strong" | "del";
+      readonly children: ReadonlyArray<Inline>;
+    };
+
+const word = (tc: hegel.TestCase): Inline => ({
+  kind: "word",
+  text: pick(tc, ["a", "foo", "Bar", "x1", "é", "日本"]),
+});
+
+/**
+ * A tree `depth` deep. Emphasis at the edge of other emphasis (`edge`) starts
+ * and ends with a word: `*_*` before a code span is ambiguous, and CommonMark
+ * closes the first `*` there.
+ */
+const inlineTree = (
+  tc: hegel.TestCase,
+  depth: number,
+  inLink: boolean,
+  parent: string,
+  edge: boolean,
+): Inline => {
+  const kinds = (
+    ["word", "code", "em", "strong", "del", "link"] as const
+  ).filter(
+    (k) =>
+      k === "word" ||
+      k === "code" ||
+      (depth > 0 && (k === "del" ? parent !== "~" : k !== "link" || !inLink)),
+  );
+  const kind = pick(tc, kinds);
+  if (kind === "word") return word(tc);
+  if (kind === "code")
+    return {
+      kind,
+      text: pick(tc, ["x", "a < b", "**not**", "_x_", "[a](b)", "~~s~~"]),
+    };
+  const emphasis = kind !== "link";
+  const length = count(tc, 1, 3);
+  const children = Array.from({ length }, (_, i) => {
+    const atEdge = emphasis && (i === 0 || i === length - 1);
+    return atEdge && edge
+      ? word(tc)
+      : inlineTree(
+          tc,
+          depth - 1,
+          inLink || !emphasis,
+          emphasis ? delimiterOf(kind, parent) : "",
+          atEdge,
+        );
+  });
+  return { kind, children };
+};
+
+/**
+ * The delimiter character of emphasis inside emphasis of `parent`: a
+ * different one, so `*` and `**` never run together into `***`.
+ */
+const delimiterOf = (kind: string, parent: string): string =>
+  kind === "del" ? "~" : parent === "*" ? "_" : "*";
+
+const toMarkdown = (node: Inline, parent: string): string => {
+  switch (node.kind) {
+    case "word":
+      return node.text;
+    case "code":
+      return `\`${node.text}\``;
+    case "link":
+      return `[${node.children.map((c) => toMarkdown(c, "")).join(" ")}](u)`;
+    default: {
+      const char = delimiterOf(node.kind, parent);
+      const delimiter = node.kind === "em" ? char : char + char;
+      return `${delimiter}${node.children.map((c) => toMarkdown(c, char)).join(" ")}${delimiter}`;
+    }
+  }
+};
+
+const toHtml = (node: Inline): string => {
+  switch (node.kind) {
+    case "word":
+      return escapeHtml(node.text);
+    case "code":
+      return `<code>${escapeHtml(node.text)}</code>`;
+    case "link":
+      return `<a href="u">${node.children.map(toHtml).join(" ")}</a>`;
+    default:
+      return `<${node.kind}>${node.children.map(toHtml).join(" ")}</${node.kind}>`;
+  }
+};
+
+test("nested emphasis, code and links render as they nest", () => {
+  hegel.test((tc) => {
+    const nodes = Array.from({ length: count(tc, 1, 3) }, () =>
+      inlineTree(tc, 4, false, "", false),
+    );
+    const markdown = nodes.map((n) => toMarkdown(n, "")).join(" ");
+    expect(html(markdown), markdown).toBe(
+      `<p>${nodes.map(toHtml).join(" ")}</p>`,
+    );
+  });
+});
+
+/** Pieces of links, so random text nests brackets, links, URLs and emphasis. */
+const LINK_PIECES = [
+  "[",
+  "]",
+  "![",
+  "(u)",
+  "](u)",
+  "][r]",
+  "[r]",
+  "[a](b)",
+  "<https://a.dev>",
+  "https://b.dev",
+  "`",
+  "`]`",
+  "*",
+  "<b>",
+  " ",
+  "a",
+];
+
+test("links never nest", () => {
+  hegel.test((tc) => {
+    const source = tc.draw(gs.booleans())
+      ? soup(tc, 80)
+      : `${tc
+          .draw(gs.arrays(gs.sampledFrom(LINK_PIECES), { maxSize: 30 }))
+          .join("")}\n\n[r]: https://r.dev`;
+    let depth = 0;
+    for (const [tag] of html(source).matchAll(/<a href="|<\/a>/g)) {
+      depth = tag === "</a>" ? Math.max(0, depth - 1) : depth + 1;
+      expect(depth, source).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
+test("tags the converter writes nest properly", () => {
+  hegel.test((tc) => {
+    const source = soup(tc, 80).replace(/</g, "");
+    const open: string[] = [];
+    for (const [, close, name] of html(source).matchAll(
+      /<(\/?)([a-z][a-z0-9]*)[^>]*>/g,
+    )) {
+      if (name === undefined || ["br", "hr", "img"].includes(name)) continue;
+      if (close === "") open.push(name);
+      else expect(open.pop(), source).toBe(name);
+    }
+    expect(open, source).toEqual([]);
   });
 });
 

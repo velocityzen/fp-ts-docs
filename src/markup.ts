@@ -30,7 +30,7 @@ interface Context {
     { readonly url: string; readonly title: string | undefined }
   >;
   readonly slug: (heading: string) => string;
-  /** How deeply the current text is nested in quotes, list items, links and emphasis. */
+  /** How deeply the current text is nested in quotes and list items. */
   readonly depth: number;
 }
 
@@ -50,7 +50,10 @@ const ESCAPABLE = /[!-/:-@[-`{-~]/;
 const HTML_TAG =
   /^(?:<\/?[A-Za-z][\w-]*(?:\s+[^<>]*?)?\s*\/?>|<!--[\s\S]*?-->)/;
 const AUTOLINK = /^<((?:https?|mailto):[^\s<>]+)>/;
-const BARE_URL = /^https?:\/\/[^\s<]*[^\s<.,:;"')\]!?]/;
+/** GitHub's rule: trailing punctuation and emphasis delimiters are not part of the URL. */
+const BARE_URL = /^https?:\/\/[^\s<]*[^\s<.,:;"')\]!?*_~]/;
+/** In a `[` that may still close, a bare URL stops at `]`. */
+const BARE_URL_IN_BRACKETS = /^https?:\/\/[^\s<\]]*[^\s<.,:;"')\]!?*_~]/;
 const ENTITY = /^&(?:#\d+|#x[\da-fA-F]+|[A-Za-z][\w]*);/;
 
 const attribute = (value: string): string => escapeHtml(value);
@@ -58,18 +61,23 @@ const attribute = (value: string): string => escapeHtml(value);
 const safeUrl = (url: string): string =>
   /^\s*javascript:/i.test(url) ? "#" : url;
 
-/** The index of the `]` closing the `[` at `start`, skipping code spans and nested brackets. */
-const closingBracket = (text: string, start: number): number => {
-  let depth = 0;
-  for (let i = start; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === "\\") i++;
-    else if (ch === "`") {
-      const end = text.indexOf("`", i + 1);
-      if (end < 0) return -1;
-      i = end;
-    } else if (ch === "[") depth++;
-    else if (ch === "]" && --depth === 0) return i;
+/** The end of the run of `ch` at `start`. */
+const runEnd = (text: string, start: number, ch: string): number => {
+  let end = start;
+  while (text[end] === ch) end++;
+  return end;
+};
+
+/** The start of the next run of exactly `length` backticks from `from`, closing a code span, or -1. */
+const closingBackticks = (
+  text: string,
+  from: number,
+  length: number,
+): number => {
+  for (let i = text.indexOf("`", from); i >= 0;) {
+    const end = runEnd(text, i, "`");
+    if (end - i === length) return i;
+    i = text.indexOf("`", end);
   }
   return -1;
 };
@@ -89,7 +97,7 @@ const linkTarget = (
 ): LinkTarget | undefined => {
   const after = text.slice(close + 1);
   const inline =
-    /^\(\s*(<[^>]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"([^"]*)"|'([^']*)'))?\s*\)/.exec(
+    /^\(\s*(<[^<>\n]*>|(?!<)[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"([^"]*)"|'([^']*)'))?\s*\)/.exec(
       after,
     );
   if (inline !== null) {
@@ -101,68 +109,210 @@ const linkTarget = (
     };
   }
   const reference = /^\[([^\]]*)\]/.exec(after);
-  const key = (
-    reference === null || reference[1] === "" ? label : (reference[1] ?? "")
-  )
-    .toLowerCase()
-    .trim();
-  const found = ctx.references.get(key);
+  const name =
+    reference === null || reference[1] === "" ? label : (reference[1] ?? "");
+  // CommonMark caps a label at 999 characters, which keeps this linear.
+  if (name.length > 999) return undefined;
+  const found = ctx.references.get(name.toLowerCase().trim());
   return found === undefined
     ? undefined
     : { ...found, end: close + 1 + (reference?.[0].length ?? 0) };
 };
 
-const emphasisTags: Readonly<Record<string, string>> = {
-  "*": "em",
-  _: "em",
-  "**": "strong",
-  __: "strong",
-  "~~": "del",
-};
+/**
+ * A run of `*` or `_`, or exactly two `~`, that may open or close emphasis
+ * (CommonMark's delimiter run; `~~` is GitHub's strike-through).
+ */
+interface Delimiter {
+  readonly kind: "delimiter";
+  readonly char: string;
+  /** The run's length in the source, for the rule of three. */
+  readonly length: number;
+  /** Its order among the text's delimiters. */
+  readonly position: number;
+  readonly canOpen: boolean;
+  readonly canClose: boolean;
+  /** Characters not yet matched; they stay as text. */
+  count: number;
+  /** Tags this run closes, written before its unmatched characters. */
+  close: string;
+  /** Tags this run opens, written after them. */
+  open: string;
+  prev: Delimiter | undefined;
+  next: Delimiter | undefined;
+}
 
-/** The closing delimiter of an emphasis opened at `start`, if it closes. */
-const closingDelimiter = (
+const SPACE_BEFORE = /(?:^|\s)$/u;
+const SPACE_AFTER = /^(?:$|\s)/u;
+const PUNCTUATION_BEFORE = /[\p{P}\p{S}]$/u;
+const PUNCTUATION_AFTER = /^[\p{P}\p{S}]/u;
+
+/**
+ * Whether the run of `char` from `start` to `end` can open and close
+ * emphasis, by the characters around it: the start and end of the text
+ * count as white space.
+ */
+const flanking = (
   text: string,
   start: number,
-  delimiter: string,
-): number => {
-  const from = start + delimiter.length;
-  if (from >= text.length || /\s/.test(text[from] ?? "")) return -1;
-  if (
-    delimiter.startsWith("_") &&
-    start > 0 &&
-    /\w/.test(text[start - 1] ?? "")
-  )
-    return -1;
-  for (let i = from + 1; i <= text.length - delimiter.length; i++) {
-    const ch = text[i];
-    if (ch === "\\") {
-      i++;
-      continue;
-    }
-    if (ch === "`") {
-      const end = text.indexOf("`", i + 1);
-      if (end < 0) return -1;
-      i = end;
-      continue;
-    }
-    if (
-      text.startsWith(delimiter, i) &&
-      !/\s/.test(text[i - 1] ?? "") &&
-      text[i + delimiter.length] !== delimiter[0] &&
-      !(
-        delimiter.startsWith("_") && /\w/.test(text[i + delimiter.length] ?? "")
-      )
-    ) {
-      return i;
-    }
-  }
-  return -1;
+  end: number,
+  char: string,
+): { readonly canOpen: boolean; readonly canClose: boolean } => {
+  // Two code units: a character outside the BMP is a surrogate pair.
+  const before = text.slice(Math.max(0, start - 2), start);
+  const after = text.slice(end, end + 2);
+  const spaceBefore = SPACE_BEFORE.test(before);
+  const spaceAfter = SPACE_AFTER.test(after);
+  const punctuationBefore = PUNCTUATION_BEFORE.test(before);
+  const punctuationAfter = PUNCTUATION_AFTER.test(after);
+  const left =
+    !spaceAfter && (!punctuationAfter || spaceBefore || punctuationBefore);
+  const right =
+    !spaceBefore && (!punctuationBefore || spaceAfter || punctuationAfter);
+  return char === "_"
+    ? {
+        canOpen: left && (!right || punctuationBefore),
+        canClose: right && (!left || punctuationAfter),
+      }
+    : { canOpen: left, canClose: right };
 };
 
+const unlink = (d: Delimiter): void => {
+  if (d.prev !== undefined) d.prev.next = d.next;
+  if (d.next !== undefined) d.next.prev = d.prev;
+};
+
+/** Whether `opener` can open the emphasis `closer` closes, by CommonMark's rule of three. */
+const pairs = (opener: Delimiter, closer: Delimiter): boolean =>
+  opener.char === closer.char &&
+  opener.canOpen &&
+  !(
+    (opener.canClose || closer.canOpen) &&
+    (opener.length + closer.length) % 3 === 0 &&
+    !(opener.length % 3 === 0 && closer.length % 3 === 0)
+  );
+
+/**
+ * Pairs the delimiters from `first` on into emphasis, writing the tags into
+ * them: CommonMark's "process emphasis", which nests `*a **b** c*` and
+ * `***a***` as it should. No opener at or below `floor`, a position, is used:
+ * a link's text pairs only among itself. Openers already ruled out for a kind
+ * of closer are not searched again, so it takes linear time.
+ */
+const emphasize = (first: Delimiter | undefined, floor = -1): void => {
+  const bottoms = new Map<string, number>();
+  let closer = first;
+  while (closer !== undefined) {
+    if (!closer.canClose) {
+      closer = closer.next;
+      continue;
+    }
+    const kind = `${closer.char}${closer.canOpen ? "+" : "-"}${closer.length % 3}`;
+    const bottom = bottoms.get(kind) ?? floor;
+    let opener = closer.prev;
+    while (
+      opener !== undefined &&
+      opener.position > bottom &&
+      !pairs(opener, closer)
+    )
+      opener = opener.prev;
+    if (opener === undefined || opener.position <= bottom) {
+      bottoms.set(kind, closer.position - 1);
+      if (!closer.canOpen) unlink(closer);
+      closer = closer.next;
+      continue;
+    }
+    const use = opener.count >= 2 && closer.count >= 2 ? 2 : 1;
+    const tag = closer.char === "~" ? "del" : use === 2 ? "strong" : "em";
+    opener.count -= use;
+    closer.count -= use;
+    opener.open = `<${tag}>${opener.open}`;
+    closer.close = `${closer.close}</${tag}>`;
+    // Delimiters between the two stay text.
+    opener.next = closer;
+    closer.prev = opener;
+    if (opener.count === 0) unlink(opener);
+    if (closer.count === 0) {
+      unlink(closer);
+      closer = closer.next;
+    }
+  }
+};
+
+/** A `[` or `![` that may open a link or an image: CommonMark's bracket stack. */
+interface Bracket {
+  readonly kind: "bracket";
+  readonly image: boolean;
+  /** Where its label starts in the text. */
+  readonly start: number;
+  /** Its index among the nodes. */
+  readonly node: number;
+  /** Its order among the text's brackets: a link deactivates every `[` before it. */
+  readonly order: number;
+  /** The last delimiter before it: emphasis in its label pairs above this one. */
+  readonly delimiter: Delimiter | undefined;
+}
+
+/** An autolink or a bare URL: a link, but plain text inside another link's text, so links never nest. */
+interface Url {
+  readonly kind: "url";
+  readonly url: string;
+  readonly text: string;
+}
+
+/** An image, whose alt text is worked out only if it is shown: not inside another image's description. */
+interface Image {
+  readonly kind: "image";
+  readonly url: string;
+  readonly title: string | undefined;
+  readonly label: string;
+}
+
+/** Text and atoms (code, HTML, finished links) as HTML, and what is not decided yet. */
+type Node = string | Delimiter | Bracket | Url | Image;
+
+const titleAttribute = (title: string | undefined): string =>
+  title === undefined ? "" : ` title="${attribute(title)}"`;
+
+const render = (
+  nodes: ReadonlyArray<Node>,
+  inLink: boolean,
+  ctx: Context,
+): string =>
+  nodes
+    .map((node) => {
+      if (typeof node === "string") return node;
+      switch (node.kind) {
+        case "delimiter":
+          return node.close + node.char.repeat(node.count) + node.open;
+        case "bracket":
+          return node.image ? "![" : "[";
+        case "image":
+          return `<img src="${attribute(href(node.url, ctx))}" alt="${attribute(plain(node.label))}"${titleAttribute(node.title)}>`;
+        case "url":
+          return inLink
+            ? escapeHtml(node.text)
+            : `<a href="${attribute(href(node.url, ctx))}">${escapeHtml(node.text)}</a>`;
+      }
+    })
+    .join("");
+
+/**
+ * Inline Markdown as HTML, in one pass: brackets and emphasis delimiters wait
+ * on stacks until they close (CommonMark's algorithm), so the time is linear.
+ */
 const inline = (text: string, ctx: Context): string => {
   if (ctx.depth > MAX_DEPTH) return escapeHtml(text);
+  const nodes: Node[] = [];
+  /** Text not yet pushed to `nodes`. */
   let out = "";
+  let first: Delimiter | undefined;
+  let last: Delimiter | undefined;
+  let position = 0;
+  const brackets: Bracket[] = [];
+  let order = 0;
+  /** A `[` ordered before this is inactive: links can't contain links. */
+  let activeFrom = 0;
   let i = 0;
   while (i < text.length) {
     const ch = text.charAt(i);
@@ -183,17 +333,17 @@ const inline = (text: string, ctx: Context): string => {
     }
 
     if (ch === "`") {
-      const run = /^`+/.exec(rest)?.[0] ?? "`";
-      const end = text.indexOf(run, i + run.length);
-      if (end >= 0 && text[end + run.length] !== "`") {
-        const code = text.slice(i + run.length, end).replace(/\n/g, " ");
+      const run = runEnd(text, i, "`");
+      const end = closingBackticks(text, run, run - i);
+      if (end >= 0) {
+        const code = text.slice(run, end).replace(/\n/g, " ");
         const trimmed =
           /^ .* $/.test(code) && code.trim() !== "" ? code.slice(1, -1) : code;
         out += `<code>${escapeHtml(trimmed)}</code>`;
-        i = end + run.length;
+        i = end + run - i;
       } else {
-        out += run;
-        i += run.length;
+        out += text.slice(i, run);
+        i = run;
       }
       continue;
     }
@@ -202,7 +352,12 @@ const inline = (text: string, ctx: Context): string => {
       const auto = AUTOLINK.exec(rest);
       if (auto !== null) {
         const url = auto[1] ?? "";
-        out += `<a href="${attribute(href(url, ctx))}">${escapeHtml(url.replace(/^mailto:/, ""))}</a>`;
+        nodes.push(out, {
+          kind: "url",
+          url,
+          text: url.replace(/^mailto:/, ""),
+        });
+        out = "";
         i += auto[0].length;
         continue;
       }
@@ -224,47 +379,96 @@ const inline = (text: string, ctx: Context): string => {
     }
 
     if (ch === "[" || (ch === "!" && text[i + 1] === "[")) {
-      const open = ch === "!" ? i + 1 : i;
-      const close = closingBracket(text, open);
-      if (close > 0) {
-        const label = text.slice(open + 1, close);
-        const target = linkTarget(text, close, label, ctx);
-        if (target !== undefined) {
-          const title =
-            target.title === undefined
-              ? ""
-              : ` title="${attribute(target.title)}"`;
-          out +=
-            ch === "!"
-              ? `<img src="${attribute(href(target.url, ctx))}" alt="${attribute(plain(label))}"${title}>`
-              : `<a href="${attribute(href(target.url, ctx))}"${title}>${inline(label, deeper(ctx))}</a>`;
-          i = target.end;
-          continue;
-        }
-      }
-    }
-
-    if (ch === "*" || ch === "_" || ch === "~") {
-      const double = text[i + 1] === ch;
-      const delimiter = double ? ch + ch : ch;
-      const tag = emphasisTags[delimiter];
-      if (tag !== undefined) {
-        const end = closingDelimiter(text, i, delimiter);
-        if (end > 0) {
-          out += `<${tag}>${inline(text.slice(i + delimiter.length, end), deeper(ctx))}</${tag}>`;
-          i = end + delimiter.length;
-          continue;
-        }
-      }
-      out += escapeHtml(delimiter);
-      i += delimiter.length;
+      const image = ch === "!";
+      nodes.push(out);
+      out = "";
+      const bracket: Bracket = {
+        kind: "bracket",
+        image,
+        start: i + (image ? 2 : 1),
+        node: nodes.length,
+        order: order++,
+        delimiter: last,
+      };
+      brackets.push(bracket);
+      nodes.push(bracket);
+      i = bracket.start;
       continue;
     }
 
-    if (ch === "h" && (i === 0 || /[\s(]/.test(text[i - 1] ?? ""))) {
-      const url = BARE_URL.exec(rest);
+    if (ch === "]") {
+      const opener = brackets.pop();
+      const label = opener === undefined ? "" : text.slice(opener.start, i);
+      const target =
+        opener === undefined || (!opener.image && opener.order < activeFrom)
+          ? undefined
+          : linkTarget(text, i, label, ctx);
+      if (opener === undefined || target === undefined) {
+        out += "]";
+        i++;
+        continue;
+      }
+      nodes.push(out);
+      const floor = opener.delimiter;
+      emphasize(floor === undefined ? first : floor.next, floor?.position);
+      if (floor === undefined) first = undefined;
+      else floor.next = undefined;
+      last = floor;
+      if (opener.image) {
+        nodes.length = opener.node;
+        nodes.push({
+          kind: "image",
+          url: target.url,
+          title: target.title,
+          label,
+        });
+        out = "";
+      } else {
+        const content = render(nodes.slice(opener.node + 1), true, ctx);
+        nodes.length = opener.node;
+        out = `<a href="${attribute(href(target.url, ctx))}"${titleAttribute(target.title)}>${content}</a>`;
+        activeFrom = opener.order;
+      }
+      i = target.end;
+      continue;
+    }
+
+    if (ch === "*" || ch === "_" || ch === "~") {
+      const end = runEnd(text, i, ch);
+      const { canOpen, canClose } = flanking(text, i, end, ch);
+      if ((canOpen || canClose) && (ch !== "~" || end - i === 2)) {
+        const delimiter: Delimiter = {
+          kind: "delimiter",
+          char: ch,
+          length: end - i,
+          position: position++,
+          canOpen,
+          canClose,
+          count: end - i,
+          close: "",
+          open: "",
+          prev: last,
+          next: undefined,
+        };
+        if (last === undefined) first = delimiter;
+        else last.next = delimiter;
+        last = delimiter;
+        nodes.push(out, delimiter);
+        out = "";
+      } else {
+        out += text.slice(i, end);
+      }
+      i = end;
+      continue;
+    }
+
+    if (ch === "h" && (i === 0 || /[\s(*_~]/.test(text[i - 1] ?? ""))) {
+      const url = (brackets.length > 0 ? BARE_URL_IN_BRACKETS : BARE_URL).exec(
+        rest,
+      );
       if (url !== null) {
-        out += `<a href="${attribute(href(url[0], ctx))}">${escapeHtml(url[0])}</a>`;
+        nodes.push(out, { kind: "url", url: url[0], text: url[0] });
+        out = "";
         i += url[0].length;
         continue;
       }
@@ -281,7 +485,10 @@ const inline = (text: string, ctx: Context): string => {
     out += escapeHtml(ch);
     i++;
   }
-  return out;
+  if (nodes.length === 0) return out;
+  nodes.push(out);
+  emphasize(first);
+  return render(nodes, false, ctx);
 };
 
 const href = (url: string, ctx: Context): string =>
@@ -289,10 +496,52 @@ const href = (url: string, ctx: Context): string =>
 
 /** Text without Markdown punctuation, for `alt` attributes and slugs. */
 const plain = (text: string): string =>
-  text
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/<[^>]*>/g, "")
-    .replace(/[`*_~]/g, "");
+  withoutTags(withoutLinks(text)).replace(/[`*_~]/g, "");
+
+/**
+ * Each `[label](url)` and `![label](url)` as its label, as
+ * `/!?\[([^\]]*)\]\([^)]*\)/g` matches them: to the first `]`, an `(`, then
+ * the first `)`. Its cursors only move forward, so it takes linear time where
+ * the expression would try each `[` to the end of the text.
+ */
+const withoutLinks = (text: string): string => {
+  let out = "";
+  let from = 0;
+  let close = -1;
+  let paren = -1;
+  for (let open = text.indexOf("["); open >= 0;) {
+    if (close <= open) close = text.indexOf("]", open + 1);
+    if (close < 0) break;
+    if (text[close + 1] !== "(") {
+      open = text.indexOf("[", open + 1);
+      continue;
+    }
+    if (paren < close + 2) paren = text.indexOf(")", close + 2);
+    if (paren < 0) break;
+    const bang = open > from && text[open - 1] === "!" ? 1 : 0;
+    out += text.slice(from, open - bang) + text.slice(open + 1, close);
+    from = paren + 1;
+    open = text.indexOf("[", from);
+  }
+  return out + text.slice(from);
+};
+
+/** Text without `<…>` tags, as `/<[^>]*>/g` removes them, in linear time. */
+const withoutTags = (text: string): string => {
+  let out = "";
+  let from = 0;
+  for (
+    let open = text.indexOf("<");
+    open >= 0;
+    open = text.indexOf("<", from)
+  ) {
+    const close = text.indexOf(">", open + 1);
+    if (close < 0) break;
+    out += text.slice(from, open);
+    from = close + 1;
+  }
+  return out + text.slice(from);
+};
 
 // -------------------------------------------------------------------------------------
 // blocks

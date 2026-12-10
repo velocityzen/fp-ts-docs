@@ -65,6 +65,33 @@ fuzz("formatSignature", (input) =>
 );
 fuzz("highlight", (input) => highlight(input));
 fuzz("markdownToHtml", (input) => markdownToHtml(input, { code: escapeHtml }));
+
+test("markdownToHtml: inputs that once took quadratic time, in time", () => {
+  const fill = (motif: string, prefix = "") =>
+    prefix +
+    motif.repeat(Math.floor((MAX_LENGTH - prefix.length) / motif.length));
+  for (const input of [
+    fill("*a "),
+    fill("a *b "),
+    fill("["),
+    fill("[`"),
+    fill("!["),
+    fill("[](<"),
+    fill("[x]["),
+    fill("[").slice(MAX_LENGTH / 2) + fill("[x](u)").slice(MAX_LENGTH / 2),
+    fill("[", "# "),
+    fill("<", "# "),
+    fill("[a](", "# "),
+  ]) {
+    const start = performance.now();
+    markdownToHtml(input, { code: escapeHtml });
+    const elapsed = performance.now() - start;
+    expect(
+      elapsed,
+      `${JSON.stringify(input.slice(0, 12))}… took ${elapsed.toFixed(1)} ms`,
+    ).toBeLessThan(BUDGET_MS);
+  }
+});
 fuzz("parseComment", (input) =>
   parseComment(`/**${input.replace(/\*\//g, "* /")}*/`),
 );

@@ -20,6 +20,79 @@ describe("markdownToHtml", () => {
     );
   });
 
+  describe("nested inline markup", () => {
+    const inline = (markdown: string) =>
+      html(markdown).replace(/^<p>|<\/p>$/g, "");
+
+    test.each([
+      [
+        "**`partition` splits one read in two.**",
+        "<strong><code>partition</code> splits one read in two.</strong>",
+      ],
+      ["**`x`**", "<strong><code>x</code></strong>"],
+      ["*`x`*", "<em><code>x</code></em>"],
+      ["_`x`_", "<em><code>x</code></em>"],
+      ["~~`x` gone~~", "<del><code>x</code> gone</del>"],
+      ["**`a` and `b`**", "<strong><code>a</code> and <code>b</code></strong>"],
+    ])("emphasis around code: %s", (markdown, expected) => {
+      expect(inline(markdown)).toBe(expected);
+    });
+
+    test.each([
+      [
+        "*italic **bold** italic*",
+        "<em>italic <strong>bold</strong> italic</em>",
+      ],
+      ["*(**foo**)*", "<em>(<strong>foo</strong>)</em>"],
+      ["*foo**bar**baz*", "<em>foo<strong>bar</strong>baz</em>"],
+      ["*italic **bold***", "<em>italic <strong>bold</strong></em>"],
+      ["**bold *italic***", "<strong>bold <em>italic</em></strong>"],
+      ["***both***", "<em><strong>both</strong></em>"],
+      ["foo***bar***baz", "foo<em><strong>bar</strong></em>baz"],
+      ["_a **b** c_", "<em>a <strong>b</strong> c</em>"],
+      ["__a *b* c__", "<strong>a <em>b</em> c</strong>"],
+      ["~~**gone bold**~~", "<del><strong>gone bold</strong></del>"],
+      ["**~~bold gone~~**", "<strong><del>bold gone</del></strong>"],
+    ])("emphasis in emphasis: %s", (markdown, expected) => {
+      expect(inline(markdown)).toBe(expected);
+    });
+
+    test.each([
+      // Code spans, links and HTML bind tighter than emphasis.
+      ["*a ``b`c`` d*", "<em>a <code>b`c</code> d</em>"],
+      ["**`a**`**", "<strong><code>a**</code></strong>"],
+      [
+        "**see [the **docs**](x)**",
+        '<strong>see <a href="x">the <strong>docs</strong></a></strong>',
+      ],
+      ["*a [b*](x)", '*a <a href="x">b*</a>'],
+      ["[`code` link](x)", '<a href="x"><code>code</code> link</a>'],
+      ["[it`s](x)", '<a href="x">it`s</a>'],
+      ["**<kbd>x</kbd>**", "<strong><kbd>x</kbd></strong>"],
+      [
+        "**https://a.dev**",
+        '<strong><a href="https://a.dev">https://a.dev</a></strong>',
+      ],
+      [
+        "_https://a.dev/x_y_",
+        '<em><a href="https://a.dev/x_y">https://a.dev/x_y</a></em>',
+      ],
+    ])("atoms in emphasis: %s", (markdown, expected) => {
+      expect(inline(markdown)).toBe(expected);
+    });
+
+    test.each([
+      // CommonMark's rule of three and flanking rules.
+      ["*foo**bar*", "<em>foo**bar</em>"],
+      ["**`Option`**s", "**<code>Option</code>**s"],
+      ["a * b * c", "a * b * c"],
+      ["~a~ and ~~~a~~~", "~a~ and ~~~a~~~"],
+      ["\\**not em\\**", "*<em>not em*</em>"],
+    ])("delimiters that stay text: %s", (markdown, expected) => {
+      expect(inline(markdown)).toBe(expected);
+    });
+  });
+
   test("headings get ids", () => {
     expect(html("# Hello World\n\n## Hello World")).toBe(
       '<h1 id="hello-world">Hello World</h1>\n<h2 id="hello-world-1">Hello World</h2>',
@@ -54,6 +127,37 @@ describe("markdownToHtml", () => {
     expect(html("![logo *x*](logo.png)")).toBe(
       '<p><img src="logo.png" alt="logo x"></p>',
     );
+  });
+
+  describe("links in context", () => {
+    const inline = (markdown: string) =>
+      html(`${markdown}\n\n[r]: https://r.dev`).replace(/^<p>|<\/p>$/g, "");
+
+    test.each([
+      // Links can't contain links: the inner one wins, as in CommonMark.
+      ["[a [b](c) d](e)", '[a <a href="c">b</a> d](e)'],
+      ["[[r]](u)", '[<a href="https://r.dev">r</a>](u)'],
+      // Brackets that make no link stay text, inside a link too.
+      ["[a [b] c](u)", '<a href="u">a [b] c</a>'],
+      ["[a](b(c))", '<a href="b(c)">a</a>'],
+      // URLs inside a link's text are text.
+      ["[see https://a.dev](u)", '<a href="u">see https://a.dev</a>'],
+      ["[<https://a.dev>](u)", '<a href="u">https://a.dev</a>'],
+      // Code and HTML bind tighter than brackets.
+      ["[`]`](u)", '<a href="u"><code>]</code></a>'],
+      [
+        '[a <span title="]">b</span>](u)',
+        '<a href="u">a <span title="]">b</span></a>',
+      ],
+      // Images go in links, and links in an image's text become its alt.
+      ["[![i](a.png)](u)", '<a href="u"><img src="a.png" alt="i"></a>'],
+      ["![a [b](c)](d.png)", '<img src="d.png" alt="a b">'],
+      // A destination starts with `<` only as `<…>`.
+      ["[a](<b c>)", '<a href="b c">a</a>'],
+      ["[x](<)", "[x](&lt;)"],
+    ])("%s", (markdown, expected) => {
+      expect(inline(markdown)).toBe(expected);
+    });
   });
 
   test("tables with alignment", () => {
