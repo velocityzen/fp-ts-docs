@@ -1,6 +1,7 @@
 import * as O from "fp-ts/lib/Option.js";
 import { describe, expect, test } from "vitest";
-import { moduleNamed, parseFixture } from "./support.ts";
+import { parseSource } from "./fuzz/support.ts";
+import { left, moduleNamed, parseFixture } from "./support.ts";
 
 const modules = parseFixture("sample", ["src/internal.ts"]);
 const maybe = moduleNamed(modules, "Maybe");
@@ -138,5 +139,68 @@ describe("exports", () => {
       "export declare const add: (a: number, b: number) => number",
     );
     expect(add.category).toEqual(O.some("math"));
+  });
+});
+
+describe("types TypeScript fails to print", () => {
+  // TypeScript's printer asserts ("Debug Failure.") on an index signature
+  // without a type, which is a grammar error, not a syntax error.
+  const broken = "function (): { [k: string] } { return {} as any }";
+  const since = "/** @since 1.0.0 */\n";
+  const parse = (body: string): ReadonlyArray<string> =>
+    left(parseSource(`/**\n * @since 1.0.0\n */\n${since}${body}`));
+  const failure = (name: string, line: number): string =>
+    `Unable to print the type of src/Module.ts#${name} (line ${line}): TypeScript failed with "Debug Failure."`;
+
+  test.each([
+    ["a const", `export const f = ${broken}`, [failure("f", 5)]],
+    [
+      "an inferred return type",
+      `export function f() { return ${broken} }`,
+      [failure("f", 5)],
+    ],
+    [
+      "a property",
+      `export class C {\n  ${since}  p = ${broken}\n}`,
+      [`${failure("p", 7)} (class C)`],
+    ],
+    [
+      "a method's inferred return type",
+      `export class C {\n  ${since}  m() { return ${broken} }\n}`,
+      [`${failure("m", 7)} (class C)`],
+    ],
+    [
+      "a re-exported value",
+      `export { g }\nconst g = ${broken}`,
+      [failure("g", 5)],
+    ],
+  ])("are reported against %s", (_, body, errors) => {
+    expect(parse(body)).toEqual(errors);
+  });
+
+  test("are reported with the module's other errors", () => {
+    expect(
+      parse(
+        `export const f = ${broken}\n${since}export function h() { return ${broken} }`,
+      ),
+    ).toEqual([failure("h", 7), failure("f", 5)]);
+  });
+
+  test("the module the nightly fuzz test found is reported, not thrown", () => {
+    expect(
+      left(
+        parseSource(
+          [
+            "'use strict'",
+            "namespace Inner { export namespace Deep {} }",
+            "",
+            "",
+            'export * as map from "./Module"',
+            "",
+            "export const map = function <A>(a: A): { [k: A } { return a as any }",
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual([failure("map", 7)]);
   });
 });

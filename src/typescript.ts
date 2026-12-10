@@ -435,24 +435,38 @@ export const stripImportTypes = (s: string): string =>
   s.replace(/import\("((?!").)*"\)./g, "");
 
 /**
- * The printed type of a node, as seen from the node.
+ * A type as printed from `node`, or TypeScript's message when it throws while
+ * working it out or printing it. Its printer asserts on some trees it
+ * recovered from errors, such as an index signature without a type
+ * (`{ [k: string] }`), which isn't a syntax error.
+ */
+const printType = (
+  checker: ts.TypeChecker,
+  node: ts.Node,
+  type: () => ts.Type,
+): E.Either<string, string> =>
+  E.tryCatch(
+    () => stripImportTypes(checker.typeToString(type(), node, typeFormatFlags)),
+    (error) => (error instanceof Error ? error.message : String(error)),
+  );
+
+/**
+ * The printed type of a node, as seen from the node. `Left` holds
+ * TypeScript's message when it fails to print it.
  *
  * @category utils
  * @since 0.1.0
  */
-export const typeText = (checker: ts.TypeChecker, node: ts.Node): string =>
-  stripImportTypes(
-    checker.typeToString(
-      checker.getTypeAtLocation(node),
-      node,
-      typeFormatFlags,
-    ),
-  );
+export const typeText = (
+  checker: ts.TypeChecker,
+  node: ts.Node,
+): E.Either<string, string> =>
+  printType(checker, node, () => checker.getTypeAtLocation(node));
 
 /**
  * The inferred return type of a function or method written without one.
  * `None` when the declaration has a return type annotation, or is a
- * constructor.
+ * constructor. `Left` holds TypeScript's message when it fails to print it.
  *
  * @category utils
  * @since 0.1.0
@@ -460,18 +474,14 @@ export const typeText = (checker: ts.TypeChecker, node: ts.Node): string =>
 export const inferredReturnType = (
   checker: ts.TypeChecker,
   node: ts.SignatureDeclaration,
-): O.Option<string> =>
+): E.Either<string, O.Option<string>> =>
   node.type !== undefined || ts.isConstructorDeclaration(node)
-    ? O.none
+    ? E.right(O.none)
     : pipe(
         O.fromNullable(checker.getSignatureFromDeclaration(node)),
-        O.map((signature) =>
-          stripImportTypes(
-            checker.typeToString(
-              checker.getReturnTypeOfSignature(signature),
-              node,
-              typeFormatFlags,
-            ),
+        O.traverse(E.Applicative)((signature) =>
+          printType(checker, node, () =>
+            checker.getReturnTypeOfSignature(signature),
           ),
         ),
       );

@@ -146,6 +146,26 @@ const documentableOf =
   (env) =>
     E.right(documentable(name, comment, O.some(location(node, env.cwd))));
 
+/**
+ * A type TypeScript printed for the declaration `name`. When its printer
+ * fails, the failure is reported against the declaration instead of thrown.
+ */
+const printed =
+  <A>(
+    name: string,
+    node: ts.Node,
+    print: (checker: ts.TypeChecker) => E.Either<string, A>,
+  ): Parser<A> =>
+  (env) =>
+    pipe(
+      print(env.checker),
+      E.mapLeft((message) =>
+        RNEA.of(
+          `Unable to print the type of ${filePath(env)}#${name} (line ${location(node, env.cwd).line}): TypeScript failed with "${message}"`,
+        ),
+      ),
+    );
+
 // -------------------------------------------------------------------------------------
 // statements
 // -------------------------------------------------------------------------------------
@@ -252,12 +272,12 @@ const groupOverloads = <A extends ts.FunctionLikeDeclaration>(
 /** Signatures of a group: every overload, or the implementation when there is none. */
 const overloadSignatures = <A extends ts.FunctionLikeDeclaration>(
   group: Overloads<A>,
-  print: (a: A) => string,
-): ReadonlyArray<string> => {
+  print: (a: A) => Parser<string>,
+): Parser<ReadonlyArray<string>> => {
   const overloads = group.declarations.filter((d) => d.body === undefined);
-  return overloads.length > 0
-    ? overloads.map(print)
-    : [print(RNEA.last(group.declarations))];
+  return traverse(print)(
+    overloads.length > 0 ? overloads : [RNEA.last(group.declarations)],
+  );
 };
 
 /** The doc comment of a group: the first overload's, else the implementation's. */
@@ -276,22 +296,26 @@ const headText = (node: ts.FunctionLikeDeclaration): string =>
  * none is written: docs-ts printed those signatures without one.
  */
 const signatureText =
-  (checker: ts.TypeChecker) =>
-  (node: ts.FunctionLikeDeclaration): string =>
+  (name: string) =>
+  (node: ts.FunctionLikeDeclaration): Parser<string> =>
     pipe(
-      inferredReturnType(checker, node),
-      O.match(
-        () => headText(node),
-        (type) => `${headText(node).replace(/;$/, "")}: ${type}`,
+      printed(name, node, (checker) => inferredReturnType(checker, node)),
+      RE.map(
+        O.match(
+          () => headText(node),
+          (type) => `${headText(node).replace(/;$/, "")}: ${type}`,
+        ),
       ),
     );
 
 const functionSignature =
-  (checker: ts.TypeChecker) =>
-  (node: ts.FunctionDeclaration): string =>
-    signatureText(checker)(node).replace(
-      /^export function /,
-      "export declare function ",
+  (name: string) =>
+  (node: ts.FunctionDeclaration): Parser<string> =>
+    pipe(
+      signatureText(name)(node),
+      RE.map((text) =>
+        text.replace(/^export function /, "export declare function "),
+      ),
     );
 
 const parseFunctionDeclarations: Parser<ReadonlyArray<M.Function>> = pipe(
@@ -313,19 +337,18 @@ const parseFunctionDeclarations: Parser<ReadonlyArray<M.Function>> = pipe(
               `Missing function name in module ${filePath(env)}`,
             )(env)
         : pipe(
-            documentableOf(
-              group.name,
-              RNEA.head(group.declarations),
-              overloadComment(group),
-            ),
-            RE.chain((doc) =>
-              RE.asks((env: ParserEnv) =>
-                M.Function(
-                  doc,
-                  overloadSignatures(group, functionSignature(env.checker)),
-                ),
+            sequenceS({
+              doc: documentableOf(
+                group.name,
+                RNEA.head(group.declarations),
+                overloadComment(group),
               ),
-            ),
+              signatures: overloadSignatures(
+                group,
+                functionSignature(group.name),
+              ),
+            }),
+            RE.map(({ doc, signatures }) => M.Function(doc, signatures)),
           ),
     ),
   ),
@@ -366,12 +389,15 @@ const isFunctionInitializer = (declaration: ts.VariableDeclaration): boolean =>
   (ts.isArrowFunction(declaration.initializer) ||
     ts.isFunctionExpression(declaration.initializer));
 
-const constSignature =
-  (declaration: ts.VariableDeclaration): Parser<string> =>
-  (env) =>
-    E.right(
-      `export declare const ${declaration.name.getText()}: ${typeText(env.checker, declaration)}`,
-    );
+const constSignature = (
+  declaration: ts.VariableDeclaration,
+): Parser<string> => {
+  const name = declaration.name.getText();
+  return pipe(
+    printed(name, declaration, (checker) => typeText(checker, declaration)),
+    RE.map((type) => `export declare const ${name}: ${type}`),
+  );
+};
 
 /**
  * Function declarations, with their overloads, and `const`s initialized with
@@ -454,38 +480,35 @@ const parseMethods = (
     RA.filter((group) => !shouldIgnore(overloadComment(group))),
     traverse((group) =>
       pipe(
-        documentableOf(
-          group.name,
-          RNEA.head(group.declarations),
-          overloadComment(group),
-        ),
-        RE.chain((doc) =>
-          RE.asks((env: ParserEnv) =>
-            M.Method(
-              { ...doc, name: group.name },
-              overloadSignatures(group, signatureText(env.checker)),
-            ),
+        sequenceS({
+          doc: documentableOf(
+            group.name,
+            RNEA.head(group.declarations),
+            overloadComment(group),
           ),
+          signatures: overloadSignatures(group, signatureText(group.name)),
+        }),
+        RE.map(({ doc, signatures }) =>
+          M.Method({ ...doc, name: group.name }, signatures),
         ),
       ),
     ),
     RE.mapLeft(RNEA.map((e) => `${e} (class ${className})`)),
   );
 
-const parseProperty =
-  (node: ts.PropertyDeclaration): Parser<M.Property> =>
-  (env) => {
-    const name = node.name.getText();
-    const readonly = hasModifier(node, ts.SyntaxKind.ReadonlyKeyword)
-      ? "readonly "
-      : "";
-    return pipe(
-      documentableOf(name, node)(env),
-      E.map((doc) =>
-        M.Property(doc, `${readonly}${name}: ${typeText(env.checker, node)}`),
-      ),
-    );
-  };
+const parseProperty = (node: ts.PropertyDeclaration): Parser<M.Property> => {
+  const name = node.name.getText();
+  const readonly = hasModifier(node, ts.SyntaxKind.ReadonlyKeyword)
+    ? "readonly "
+    : "";
+  return pipe(
+    sequenceS({
+      doc: documentableOf(name, node),
+      type: printed(name, node, (checker) => typeText(checker, node)),
+    }),
+    RE.map(({ doc, type }) => M.Property(doc, `${readonly}${name}: ${type}`)),
+  );
+};
 
 const classSignature = (name: string, node: ts.ClassDeclaration): string => {
   const typeParameters =
@@ -527,6 +550,7 @@ const parseClass =
             .filter(ts.isPropertyDeclaration)
             .filter((p) => !isStatic(p) && isDocumented(p)),
           traverse(parseProperty),
+          RE.mapLeft(RNEA.map((e) => `${e} (class ${name})`)),
         ),
       }),
       RE.map(({ doc, methods, staticMethods, properties }) =>
@@ -611,18 +635,24 @@ const parseExportSpecifier =
       O.alt(() => (single ? docComment(declaration) : O.none)),
     );
     if (shouldIgnore(comment)) return E.right(O.none);
-    const signature =
+    const signature: Parser<string> =
       declaration.isTypeOnly ||
       specifier.isTypeOnly ||
       !isValue(env.checker, specifier)
-        ? `export type { ${nodeText(specifier)} }`
-        : `export declare const ${name}: ${typeText(env.checker, specifier)}`;
-    return E.right(
-      O.some(
-        M.Export(
-          documentable(name, comment, O.some(location(specifier, env.cwd))),
-          signature,
-          exportTarget(env, declaration),
+        ? RE.right(`export type { ${nodeText(specifier)} }`)
+        : pipe(
+            printed(name, specifier, (checker) => typeText(checker, specifier)),
+            RE.map((type) => `export declare const ${name}: ${type}`),
+          );
+    return pipe(
+      signature(env),
+      E.map((text) =>
+        O.some(
+          M.Export(
+            documentable(name, comment, O.some(location(specifier, env.cwd))),
+            text,
+            exportTarget(env, declaration),
+          ),
         ),
       ),
     );
