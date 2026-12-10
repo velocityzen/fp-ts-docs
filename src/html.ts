@@ -235,6 +235,21 @@ const since = (d: M.Documentable): string =>
 const deprecatedBadge = (d: M.Documentable): string =>
   d.deprecated ? '<span class="badge deprecated">deprecated</span>' : "";
 
+/** What the `@deprecated` tag says, as a note under the description. */
+const deprecationNote = (
+  d: M.Documentable,
+  headingOffset: number,
+  link: Link,
+): string =>
+  pipe(
+    d.deprecation,
+    O.match(
+      () => "",
+      (text) =>
+        `<div class="deprecation" role="note"><div class="deprecation-title">Deprecated</div>${prose(text, headingOffset, link)}</div>`,
+    ),
+  );
+
 const exampleBlocks = (d: M.Documentable, link: Link): string =>
   d.examples.length === 0
     ? ""
@@ -295,6 +310,7 @@ const declaration = (
         (description) => prose(description, level + 1, unqualified(r.link)),
       ),
     ),
+    deprecationNote(d, level + 1, unqualified(r.link)),
     codeBlock(
       Outline.signaturesOf(d).map(r.format).join("\n"),
       "signature",
@@ -456,6 +472,7 @@ const modulePage = (s: Site, page: ModulePage): string => {
         (description) => prose(description, 2, unqualified(link)),
       ),
     ),
+    deprecationNote(module, 2, unqualified(link)),
     exampleBlocks(module, unqualified(link)),
     `</header>`,
     categories,

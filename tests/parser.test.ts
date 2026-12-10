@@ -71,6 +71,27 @@ describe("declarations", () => {
     expect(byName(maybe.constants, "fold").deprecated).toBe(true);
   });
 
+  test("deprecated ones keep what their tag says", () => {
+    const [deprecations] = parseFixture("deprecations");
+    if (deprecations === undefined) throw new Error("no module");
+    expect(byName(deprecations.constants, "toArrayLimited")).toMatchObject({
+      deprecated: true,
+      deprecation: O.some(
+        "Use [`toArrayPar`](#toarraypar). Kept as an alias, to be removed in 2.0.0.",
+      ),
+    });
+    expect(byName(deprecations.constants, "toList")).toMatchObject({
+      deprecated: true,
+      deprecation: O.none,
+    });
+    expect(byName(deprecations.functions, "toArrayPar").deprecation).toEqual(
+      O.none,
+    );
+    expect(
+      byName(byName(deprecations.classes, "Fold").methods, "all").deprecation,
+    ).toEqual(O.some("Read `values` instead.\n\nIt goes in 2.0.0."));
+  });
+
   test("classes: constructor, static methods, methods and public properties", () => {
     const box = byName(maybe.classes, "Box");
     expect(box.signature).toBe(

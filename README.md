@@ -84,6 +84,7 @@ Nothing is written unless every check and example passes. With `--verbose`, each
    - Functions without a written return type show the inferred one. docs-ts printed nothing after the parameters.
    - Long overloads break their parameters rather than their return types, as Prettier does.
    - TypeScript 6 prints types as they are written in your source (`Either<E, A>` rather than `E.Either<E, A>`), and it orders some union members differently.
+   - The text of a `@deprecated` tag is printed under **Deprecated**, between the description and the signature. docs-ts left it out.
 4. Examples now run as ES modules, so top-level `await` works. `assert` is imported for you when an example uses it. Imports of your package are pointed at your sources, whatever the subpath: `my-lib`, `my-lib/lib/X`, `my-lib/es6/X` and `my-lib/X` all work.
 
 ## Configuration
@@ -146,7 +147,7 @@ export const map = <A, B>(f: (a: A) => B) => (fa: Option<A>): Option<B> => ...
 | `@since`               | The version that added it.                                                    |
 | `@category`            | Groups declarations on the page. Without one, they go under `utils`.          |
 | `@example`             | Code shown on the page, type-checked and run. Repeat it for several examples. |
-| `@deprecated`          | Strikes the name through and adds a badge.                                    |
+| `@deprecated`          | Strikes the name through, adds a badge and shows the tag's text.              |
 | `@internal`, `@ignore` | Leaves the declaration out.                                                   |
 
 Class pages also list static methods, methods and public instance properties, each with its own comment.
@@ -212,7 +213,7 @@ Pages have a module sidebar and an outline of the current page. They also have:
 - search over every module and export (`/` or `Ctrl`/`⌘` `K`);
 - highlighted signatures in which type names link to their documentation, also when written through a namespace import of another module (`M.Module`);
 - copy buttons on code blocks;
-- `since` and `deprecated` badges;
+- `since` and `deprecated` badges, and a note with what `@deprecated` says;
 - links to the source.
 
 The HTML theme is built in. `theme` only applies to the Markdown output.
@@ -227,7 +228,7 @@ docs-ts's Jekyll site:
 
 ### `json`
 
-`api.json`: `{ schemaVersion, project, modules }`, with every parsed module, declaration, signature, example and source location, and the names each module imports other modules under. Missing values are `null`. `schemaVersion` changes when a change to the format could break a reader; a new field does not change it.
+`api.json`: `{ schemaVersion, project, modules }`, with every parsed module, declaration, signature, example and source location, the text of each `@deprecated` tag (`deprecation`), and the names each module imports other modules under. Missing values are `null`. `schemaVersion` changes when a change to the format could break a reader; a new field does not change it.
 
 Every output first removes its own stale pages, so a deleted module's page goes away.
 

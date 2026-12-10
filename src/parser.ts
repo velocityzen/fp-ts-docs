@@ -133,6 +133,7 @@ export const documentable = (
     pipe(getTag("category")(c), O.flatten),
     parsed,
     where,
+    pipe(getTag("deprecated")(c), O.flatten),
   );
 };
 

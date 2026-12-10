@@ -89,6 +89,7 @@
 <li>Functions without a written return type show the inferred one. docs-ts printed nothing after the parameters.</li>
 <li>Long overloads break their parameters rather than their return types, as Prettier does.</li>
 <li>TypeScript 6 prints types as they are written in your source (<code>Either&lt;E, A&gt;</code> rather than <code>E.Either&lt;E, A&gt;</code>), and it orders some union members differently.</li>
+<li>The text of a <code>@deprecated</code> tag is printed under <strong>Deprecated</strong>, between the description and the signature. docs-ts left it out.</li>
 </ul></li>
 <li>Examples now run as ES modules, so top-level <code>await</code> works. <code>assert</code> is imported for you when an example uses it. Imports of your package are pointed at your sources, whatever the subpath: <code>my-lib</code>, <code>my-lib/lib/X</code>, <code>my-lib/es6/X</code> and <code>my-lib/X</code> all work.</li>
 </ol>
@@ -144,7 +145,7 @@
 <tr><td><code>@since</code></td><td>The version that added it.</td></tr>
 <tr><td><code>@category</code></td><td>Groups declarations on the page. Without one, they go under <code>utils</code>.</td></tr>
 <tr><td><code>@example</code></td><td>Code shown on the page, type-checked and run. Repeat it for several examples.</td></tr>
-<tr><td><code>@deprecated</code></td><td>Strikes the name through and adds a badge.</td></tr>
+<tr><td><code>@deprecated</code></td><td>Strikes the name through, adds a badge and shows the tag&#39;s text.</td></tr>
 <tr><td><code>@internal</code>, <code>@ignore</code></td><td>Leaves the declaration out.</td></tr>
 </tbody>
 </table></div>
@@ -199,7 +200,7 @@
 <li>search over every module and export (<code>/</code> or <code>Ctrl</code>/<code>⌘</code> <code>K</code>);</li>
 <li>highlighted signatures in which type names link to their documentation, also when written through a namespace import of another module (<code>M.Module</code>);</li>
 <li>copy buttons on code blocks;</li>
-<li><code>since</code> and <code>deprecated</code> badges;</li>
+<li><code>since</code> and <code>deprecated</code> badges, and a note with what <code>@deprecated</code> says;</li>
 <li>links to the source.</li>
 </ul>
 <p>The HTML theme is built in. <code>theme</code> only applies to the Markdown output.</p>
@@ -211,7 +212,7 @@
 <li><code>_config.yml</code>, created, or updated in place for <code>remote_theme</code>, <code>search_enabled</code> and the header link.</li>
 </ul>
 <h3 id="json"><code>json</code></h3>
-<p><code>api.json</code>: <code>{ schemaVersion, project, modules }</code>, with every parsed module, declaration, signature, example and source location, and the names each module imports other modules under. Missing values are <code>null</code>. <code>schemaVersion</code> changes when a change to the format could break a reader; a new field does not change it.</p>
+<p><code>api.json</code>: <code>{ schemaVersion, project, modules }</code>, with every parsed module, declaration, signature, example and source location, the text of each <code>@deprecated</code> tag (<code>deprecation</code>), and the names each module imports other modules under. Missing values are <code>null</code>. <code>schemaVersion</code> changes when a change to the format could break a reader; a new field does not change it.</p>
 <p>Every output first removes its own stale pages, so a deleted module&#39;s page goes away.</p>
 <h2 id="as-a-library">As a library</h2>
 <pre class="code" data-language="ts"><code><span class="tok-keyword">import</span> <span class="tok-punctuation">*</span> <span class="tok-keyword">as</span> <span class="tok-type">RTE</span> <span class="tok-keyword">from</span> <span class="tok-string">&quot;fp-ts/lib/ReaderTaskEither.js&quot;</span><span class="tok-punctuation">;</span>

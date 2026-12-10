@@ -43,6 +43,11 @@ export interface Documentable {
   readonly description: O.Option<string>;
   readonly since: O.Option<string>;
   readonly deprecated: boolean;
+  /**
+   * What the `@deprecated` tag says, such as what to use instead, as
+   * Markdown. `None` when the tag has no text, or there is no tag.
+   */
+  readonly deprecation: O.Option<string>;
   readonly examples: ReadonlyArray<Example>;
   readonly category: O.Option<string>;
   /** The parsed doc comment, `None` when the declaration has none. */
@@ -188,7 +193,8 @@ export type Printable =
   Class | Constant | Export | Function | Interface | TypeAlias;
 
 /**
- * Constructs a `Documentable`; `comment` and `location` default to `None`.
+ * Constructs a `Documentable`; `comment`, `location` and `deprecation`
+ * default to `None`.
  *
  * @category constructors
  * @since 0.1.0
@@ -202,11 +208,13 @@ export const Documentable = (
   category: O.Option<string>,
   comment: O.Option<Comment> = O.none,
   location: O.Option<Location> = O.none,
+  deprecation: O.Option<string> = O.none,
 ): Documentable => ({
   name,
   description,
   since,
   deprecated,
+  deprecation,
   examples,
   category,
   comment,

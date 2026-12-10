@@ -31,6 +31,40 @@ describe("printModule", () => {
   });
 });
 
+describe("deprecations", () => {
+  const [module] = parseFixture("deprecations");
+  if (module === undefined) throw new Error("no module");
+  const page = Markdown.printModule(module, 1, options);
+
+  test("print what the tag says between the description and the signature", () => {
+    expect(page).toContain(
+      [
+        "## ~~toArrayLimited~~",
+        "Same as [`toArrayPar`](#toarraypar).",
+        "**Deprecated**",
+        "Use [`toArrayPar`](#toarraypar). Kept as an alias, to be removed in 2.0.0.",
+        "**Signature**",
+      ].join("\n\n"),
+    );
+    expect(page).toContain(
+      [
+        "### ~~all~~ (method)",
+        "The values, in order.",
+        "**Deprecated**",
+        "Read `values` instead.",
+        "It goes in 2.0.0.",
+        "**Signature**",
+      ].join("\n\n"),
+    );
+  });
+
+  test("print nothing more for a tag without text", () => {
+    expect(page).toContain(
+      "## ~~toList~~\n\nSays nothing about what replaces it.\n\n**Signature**",
+    );
+  });
+});
+
 describe("_config.yml", () => {
   test("a new one names the theme, search and the project", () => {
     expect(Markdown.newConfigYml(config)).toBe(

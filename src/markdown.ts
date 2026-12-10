@@ -52,6 +52,16 @@ const examples = (d: M.Documentable): Blocks =>
 const since = (d: M.Documentable): Blocks =>
   fromOption(d.since, (v) => `Added in v${v}`);
 
+/** What the `@deprecated` tag says, labelled as the signature and examples are. */
+const deprecation = (d: M.Documentable): Blocks =>
+  pipe(
+    d.deprecation,
+    O.match(
+      () => [],
+      (text) => ["**Deprecated**", text],
+    ),
+  );
+
 const signature = (
   format: (s: string) => string,
   signatures: ReadonlyArray<string>,
@@ -67,6 +77,7 @@ const section = (
   blocks: [
     `${"#".repeat(heading.level)} ${heading.text}`,
     ...fromOption(d.description, (s) => s),
+    ...deprecation(d),
     ...signature(format, signatures),
     ...examples(d),
     ...since(d),
@@ -159,6 +170,7 @@ export const printModule = (
     ].join("\n"),
     `## ${overview}`,
     ...fromOption(module.description, (s) => s),
+    ...deprecation(module),
     ...examples(module),
     ...since(module),
     "---",

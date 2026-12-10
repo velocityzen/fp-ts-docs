@@ -115,6 +115,52 @@ test("the search index cannot close its script tag", () => {
   ).not.toContain("</script>");
 });
 
+describe("deprecations", () => {
+  const outDir = temporaryDirectory();
+  const { env } = environment("deprecations", { outDir, outputs: ["html"] });
+  let page = "";
+
+  beforeAll(async () => {
+    const rendered = right(
+      await Html.renderer.render(parseFixture("deprecations"))(env)(),
+    );
+    page =
+      rendered.files.find((file) =>
+        file.path.endsWith(NodePath.join("modules", "index.ts.html")),
+      )?.content ?? "";
+  });
+
+  const declaration = (id: string) => {
+    const start = page.indexOf(`id="${id}"`);
+    return page.slice(start, page.indexOf("</article>", start));
+  };
+
+  test("show what the tag says, as Markdown, under the description", () => {
+    const decl = declaration("toarraylimited");
+    expect(decl).toContain(
+      '<div class="deprecation" role="note"><div class="deprecation-title">Deprecated</div><div class="prose"><p>Use <a href="#toarraypar"><code>toArrayPar</code></a>. Kept as an alias, to be removed in 2.0.0.</p></div></div>',
+    );
+    expect(decl.indexOf("Same as")).toBeLessThan(
+      decl.indexOf('class="deprecation"'),
+    );
+    expect(decl.indexOf('class="deprecation"')).toBeLessThan(
+      decl.indexOf('class="code signature"'),
+    );
+  });
+
+  test("of class members too, every paragraph", () => {
+    expect(declaration("all-method")).toContain(
+      "<p>Read <code>values</code> instead.</p>\n<p>It goes in 2.0.0.</p>",
+    );
+  });
+
+  test("only the badge for a tag without text", () => {
+    const decl = declaration("tolist");
+    expect(decl).toContain('<span class="badge deprecated">deprecated</span>');
+    expect(decl).not.toContain('class="deprecation"');
+  });
+});
+
 describe("qualified type names", () => {
   const outDir = temporaryDirectory();
   const { env } = environment("namespaces", { outDir, outputs: ["html"] });
