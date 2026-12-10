@@ -28,11 +28,9 @@ import * as E from "fp-ts/lib/Either.js";
 import * as O from "fp-ts/lib/Option.js";
 import * as RA from "fp-ts/lib/ReadonlyArray.js";
 import type * as RTE from "fp-ts/lib/ReaderTaskEither.js";
-import * as N from "fp-ts/lib/number.js";
-import * as Ord from "fp-ts/lib/Ord.js";
 import * as T from "fp-ts/lib/Task.js";
 import * as TE from "fp-ts/lib/TaskEither.js";
-import { pipe } from "fp-ts/lib/function.js";
+import { identity, pipe } from "fp-ts/lib/function.js";
 import { AsyncIterable as AI } from "fp-ts-iterators";
 import type { Config } from "./config.ts";
 import type { Environment } from "./environment.ts";
@@ -575,21 +573,10 @@ export const runAll =
   (entries: ReadonlyArray<Entry>): T.Task<ReadonlyArray<string>> =>
     pipe(
       AI.fromIterable(entries),
-      // Results arrive as examples finish: the index puts them back in order.
-      AI.flatMapTaskWithIndex((i, entry) =>
-        pipe(
-          runner(cwd, timeout)(entry),
-          T.map((failure) => [i, failure] as const),
-        ),
-      ),
-      AI.toArrayLimited(concurrency()),
-      T.map((results) =>
-        pipe(
-          results,
-          RA.sort(byIndex),
-          RA.filterMap(([, failure]) => failure),
-        ),
-      ),
+      AI.flatMapTask(runner(cwd, timeout)),
+      // Examples finish in any order; `keepOrder` reports them in theirs.
+      AI.toArrayPar(concurrency(), { keepOrder: true }),
+      T.map(RA.filterMap(identity)),
     );
 
 const runner = (
@@ -599,11 +586,6 @@ const runner = (
   NodePath.resolve(process.cwd()) === NodePath.resolve(cwd)
     ? runInWorker(cwd, timeout)
     : run(cwd, timeout);
-
-const byIndex: Ord.Ord<readonly [number, unknown]> = pipe(
-  N.Ord,
-  Ord.contramap(([i]: readonly [number, unknown]) => i),
-);
 
 // -------------------------------------------------------------------------------------
 // stage

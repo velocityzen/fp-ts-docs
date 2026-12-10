@@ -43,6 +43,11 @@ lists what changes in your pages.
   published pages fall behind the code.
 - The package ships its MIT `LICENSE`, and `package.json` links the
   repository, the issues and the API reference.
+- fp-ts-docs depends on fp-ts-iterators 1.0.0, up from 0.6.5. The output is
+  the same. Examples are reported in their order by the parallel fold's
+  `keepOrder` instead of a sort, and `FileSystem.writeAll` rounds its
+  `concurrency` down to a whole number of at least 1, which fp-ts-iterators
+  1.0 requires (0 used to hang).
 - The README installs fp-ts-docs from npm.
 
 ## Development

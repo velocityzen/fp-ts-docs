@@ -164,8 +164,13 @@ export const nodeFileSystem: FileSystem = {
     ),
 };
 
+/** A parallel fold's limit, which must be a whole number of at least 1. */
+const parallelLimit = (n: number): number =>
+  n >= 1 ? Math.min(Math.floor(n), Number.MAX_SAFE_INTEGER) : 1;
+
 /**
  * Writes files, `concurrency` at a time, stopping at the first failure.
+ * `concurrency` is rounded down, and is at least 1.
  *
  * @category utils
  * @since 0.1.0
@@ -178,6 +183,6 @@ export const writeAll =
       AIE.flatMapTaskEither((file) =>
         fileSystem.writeFile(file.path, file.content),
       ),
-      AIE.toArrayLimited(concurrency),
+      AIE.toArrayPar(parallelLimit(concurrency)),
       TE.map(() => undefined),
     );
