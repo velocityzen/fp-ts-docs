@@ -1,7 +1,7 @@
 /**
- * The documentation model: what the parser produces and every renderer and
- * check consumes. It is plain data, so a new renderer or check only needs to
- * read it.
+ * The documentation model. The parser produces it, and every renderer and
+ * check uses it. The model is plain data, so a new renderer or check only has
+ * to read it.
  *
  * @since 0.1.0
  */
@@ -13,7 +13,7 @@ import type { Comment } from "./comment.ts";
 
 /**
  * Where a declaration is written: a path relative to the project root, with
- * `/` separators, and a 1-based line.
+ * `/` separators, and a line number that starts at 1.
  *
  * @category model
  * @since 0.1.0
@@ -44,8 +44,8 @@ export interface Documentable {
   readonly since: O.Option<string>;
   readonly deprecated: boolean;
   /**
-   * What the `@deprecated` tag says, such as what to use instead, as
-   * Markdown. `None` when the tag has no text, or there is no tag.
+   * What the `@deprecated` tag says, as Markdown, for example what to use
+   * instead. It is `None` when the tag has no text, or when there is no tag.
    */
   readonly deprecation: O.Option<string>;
   readonly examples: ReadonlyArray<Example>;
@@ -62,9 +62,12 @@ export interface Documentable {
  * @since 0.1.0
  */
 export interface Module extends Documentable {
-  /** Path segments relative to `srcDir`, e.g. `["data", "Option.ts"]`. */
+  /**
+   * The path segments relative to `srcDir`, for example
+   * `["data", "Option.ts"]`.
+   */
   readonly path: ReadonlyArray<string>;
-  /** Path relative to the project root, with `/` separators. */
+  /** The path relative to the project root, with `/` separators. */
   readonly file: string;
   readonly classes: ReadonlyArray<Class>;
   readonly interfaces: ReadonlyArray<Interface>;
@@ -72,12 +75,15 @@ export interface Module extends Documentable {
   readonly typeAliases: ReadonlyArray<TypeAlias>;
   readonly constants: ReadonlyArray<Constant>;
   readonly exports: ReadonlyArray<Export>;
-  /** The names this module imports other source modules under, so `M.Module` in a signature can link to the right `Module`. */
+  /**
+   * The names that this module imports other source modules under, so that
+   * `M.Module` in a signature can link to the right `Module`.
+   */
   readonly namespaces: ReadonlyArray<Namespace>;
 }
 
 /**
- * A name a module imports another source module under: `M` in
+ * A name that a module imports another source module under: `M` in
  * `import * as M from "./model.ts"`, or a namespace that a module re-exports
  * with `export * as`. `target` is that module, relative to `srcDir`.
  *
@@ -136,8 +142,8 @@ export interface Interface extends Documentable {
 }
 
 /**
- * An exported function, or a `const` initialized with one, with a signature
- * for each overload.
+ * An exported function, or a `const` that is initialized with one, with a
+ * signature for each overload.
  *
  * @category model
  * @since 0.1.0
@@ -171,8 +177,8 @@ export interface Constant extends Documentable {
 
 /**
  * A re-export: `export { a } from "./a"` or, when it has a doc comment,
- * `export * as A from "./A"`. `target` is the re-exported module, relative to
- * `srcDir`, when it is one of the documented modules.
+ * `export * as A from "./A"`. When the re-exported module is one of the
+ * documented modules, `target` is that module, relative to `srcDir`.
  *
  * @category model
  * @since 0.1.0
@@ -184,7 +190,7 @@ export interface Export extends Documentable {
 }
 
 /**
- * Everything a module page lists, as docs-ts groups it.
+ * Everything that a module page lists, as docs-ts groups it.
  *
  * @category model
  * @since 0.1.0
@@ -193,8 +199,8 @@ export type Printable =
   Class | Constant | Export | Function | Interface | TypeAlias;
 
 /**
- * Constructs a `Documentable`; `comment`, `location` and `deprecation`
- * default to `None`.
+ * Constructs a `Documentable`. By default, `comment`, `location` and
+ * `deprecation` are `None`.
  *
  * @category constructors
  * @since 0.1.0
@@ -222,7 +228,7 @@ export const Documentable = (
 });
 
 /**
- * Constructs a `Module`; `namespaces` defaults to none.
+ * Constructs a `Module`. By default, `namespaces` is empty.
  *
  * @category constructors
  * @since 0.1.0
@@ -384,7 +390,7 @@ export const Export = (
 ): Export => ({ _tag: "Export", ...documentable, signature, target });
 
 /**
- * Modules in docs-ts order: by path, ignoring case.
+ * Orders modules as docs-ts does: by path, compared in lowercase.
  *
  * @category instances
  * @since 0.1.0
@@ -395,7 +401,7 @@ export const ordModule: Ord.Ord<Module> = pipe(
 );
 
 /**
- * Anything named, by name.
+ * Orders any value that has a name, by that name.
  *
  * @category instances
  * @since 0.1.0

@@ -3,23 +3,22 @@
 [![NPM Version](https://img.shields.io/npm/v/fp-ts-docs.svg?style=flat-square)](https://www.npmjs.com/package/fp-ts-docs)
 [![NPM Downloads](https://img.shields.io/npm/dt/fp-ts-docs.svg?style=flat-square)](https://www.npmjs.com/package/fp-ts-docs)
 
-Documentation generator for TypeScript libraries, and a maintained successor to [docs-ts](https://github.com/gcanti/docs-ts).
+fp-ts-docs is a documentation generator for TypeScript libraries. It replaces [docs-ts](https://github.com/gcanti/docs-ts), and it is maintained.
 
-It reads the JSDoc of your exports and writes up to three outputs:
+It reads the JSDoc comments on your exports and writes up to three outputs:
 
-- a static HTML site with search, dark mode and links between types;
-- docs-ts's Markdown pages for Jekyll;
-- a JSON dump of the documentation model.
+- A static HTML site with search, dark mode and links between types.
+- The Markdown pages of docs-ts, for Jekyll.
+- A JSON file that contains the documentation model.
 
-Along the way it checks that every export is documented, and it type-checks and runs every `@example`.
+It also checks that every export has documentation, and it type-checks and runs every `@example`.
 
-fp-ts-docs documents itself: its [API reference](https://velocityzen.github.io/fp-ts-docs/) is its own HTML output.
+fp-ts-docs documents itself. Its [API reference](https://velocityzen.github.io/fp-ts-docs/) is its own HTML output.
 
-docs-ts 0.8.0 is no longer maintained and needs TypeScript 5 and Prettier 2. fp-ts-docs reads the same `docs-ts.json`, understands the same tags and writes Markdown at the same URLs. Switching is a change to one `devDependency`.
+docs-ts 0.8.0 is no longer maintained, and it needs TypeScript 5 and Prettier 2. fp-ts-docs reads the same `docs-ts.json` and understands the same tags. It writes Markdown pages at the same URLs. To switch, you change one entry in `devDependencies`.
 
 ## Contents
 
-- [Requirements](#requirements)
 - [Install](#install)
 - [Usage](#usage)
 - [Migrating from docs-ts](#migrating-from-docs-ts)
@@ -30,18 +29,17 @@ docs-ts 0.8.0 is no longer maintained and needs TypeScript 5 and Prettier 2. fp-
 - [As a library](#as-a-library)
 - [Development](#development)
 
-## Requirements
-
-- Node.js 22.18 or later.
-- TypeScript 6. It is a dependency of fp-ts-docs and is used to read your sources and compile your examples, whatever version your project builds with.
-
 ## Install
+
+fp-ts-docs needs Node.js 22.18 or later. It brings its own TypeScript 6 as a dependency. It uses that TypeScript to read your sources and compile your examples, whatever TypeScript version your project builds with.
+
+Install fp-ts-docs as a development dependency of your library:
 
 ```bash
 npm install --save-dev fp-ts-docs
 ```
 
-Then add a script to your library's `package.json`:
+Then add a `docs` script to the `package.json` of your library:
 
 ```json
 {
@@ -67,51 +65,52 @@ fp-ts-docs [options]
       --version          print the version
 ```
 
-Command-line options win over the configuration file. The exit code is:
+Command-line options override the configuration file. The exit code is one of these:
 
-- `0` when the documentation was written;
-- `1` when the configuration is invalid, a check fails or an example fails;
-- `2` for an unknown option.
+- `0`: fp-ts-docs wrote the documentation.
+- `1`: the configuration is invalid, a check failed or an example failed.
+- `2`: a command-line option is unknown.
 
-Nothing is written unless every check and example passes. With `--verbose`, each stage reports how long it took (`parse: 270 ms`).
+fp-ts-docs writes nothing unless every check and every example passes. With `--verbose`, each stage (one step of the run) reports how long it took, for example `parse: 270 ms`.
 
 ## Migrating from docs-ts
 
-1. Replace `docs-ts` with `fp-ts-docs` in `devDependencies` and in your `docs` script. Keep `docs-ts.json`: it is read as it is. If you only used `prettier` and `ts-node` for docs-ts, you can remove them too.
-2. Pick your outputs. fp-ts-docs writes the HTML site by default. To keep publishing your Jekyll site, add `"outputs": ["markdown"]`, or `["markdown", "html"]` for both.
-3. Run it. Your Markdown keeps docs-ts's file names, front matter and anchors, so existing links still work. Expect these changes in the pages:
-   - Links to a repeated heading go to the right one: the second `Apply` is `#apply-1`, as on GitHub. docs-ts linked both to `#apply`.
-   - Functions without a written return type show the inferred one. docs-ts printed nothing after the parameters.
-   - Long overloads break their parameters rather than their return types, as Prettier does.
-   - TypeScript 6 prints types as they are written in your source (`Either<E, A>` rather than `E.Either<E, A>`), and it orders some union members differently.
-   - The text of a `@deprecated` tag is printed under **Deprecated**, between the description and the signature. docs-ts left it out.
-4. Examples now run as ES modules, so top-level `await` works. `assert` is imported for you when an example uses it. Imports of your package are pointed at your sources, whatever the subpath: `my-lib`, `my-lib/lib/X`, `my-lib/es6/X` and `my-lib/X` all work.
+1. In `devDependencies` and in your `docs` script, replace `docs-ts` with `fp-ts-docs`. Keep `docs-ts.json`, because fp-ts-docs reads it as it is. If you used `prettier` and `ts-node` only for docs-ts, you can remove them.
+2. Select your outputs. By default, fp-ts-docs writes only the HTML site. To keep your Jekyll site, add `"outputs": ["markdown"]` to `docs-ts.json`. For both outputs, use `["markdown", "html"]`.
+3. Run `npm run docs`. Your Markdown pages keep the file names, front matter and anchors of docs-ts, so existing links continue to work. Front matter is the YAML header of a Jekyll page. An anchor is the part of a link after `#`. Expect these changes in the pages:
+   - A link to a repeated heading goes to the correct heading. The second `Apply` is `#apply-1`, as on GitHub. docs-ts linked both to `#apply`.
+   - A function without a written return type shows the inferred return type. docs-ts printed nothing after the parameters.
+   - Long overloads break their parameters, not their return types, as Prettier does.
+   - TypeScript 6 prints types as your source writes them, for example `Either<E, A>` and not `E.Either<E, A>`. It also puts some union members in a different order.
+   - The text of a `@deprecated` tag is printed under `**Deprecated**`, between the description and the signature. docs-ts left it out.
+
+fp-ts-docs runs examples as ES modules, so top-level `await` works. When an example uses `assert`, fp-ts-docs imports it for you. Imports of your package go to your sources, whatever the subpath: `my-lib`, `my-lib/lib/X`, `my-lib/es6/X` and `my-lib/X` all work.
 
 ## Configuration
 
-Settings come from `fp-ts-docs.json`, or else `docs-ts.json`, in the project directory. Every key is optional. Unknown keys are reported as warnings, and invalid values stop the run with an explanation.
+fp-ts-docs reads its configuration from `fp-ts-docs.json` in the project directory. If that file does not exist, it reads `docs-ts.json`. Every key is optional. fp-ts-docs reports unknown keys as warnings. An invalid value stops the run with an explanation. The keys marked "New." do not exist in docs-ts.
 
-| Key                       | Default                                                            |                                                                        |
-| ------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| `projectName`             | `name` in `package.json`                                           | Shown in the site's header. Examples import the package by this name.  |
-| `projectHomepage`         | `homepage` in `package.json`, else its repository URL              | Linked from the header.                                                |
-| `srcDir`                  | `"src"`                                                            | Where the sources are.                                                 |
-| `outDir`                  | `"docs"`                                                           | Where the documentation goes.                                          |
-| `exclude`                 | `[]`                                                               | Globs of source files to skip, such as `"src/internal/**"`.            |
-| `enforceVersion`          | `true`                                                             | Require `@since` on every documented export.                           |
-| `enforceDescriptions`     | `false`                                                            | Require a description on every export and module.                      |
-| `enforceExamples`         | `false`                                                            | Require an `@example` on every export.                                 |
-| `enableSearch`            | `true`                                                             | Search in the HTML site and in the Jekyll theme.                       |
-| `theme`                   | `"pmarsceill/just-the-docs"`                                       | Jekyll `remote_theme` for the Markdown output.                         |
-| `parseCompilerOptions`    | `{}`                                                               | Compiler options over your tsconfig's, for reading the sources.        |
-| `examplesCompilerOptions` | `{}`                                                               | Compiler options over your tsconfig's, for the examples.               |
-| `outputs`                 | `["html"]`                                                         | New. Any of `"html"`, `"markdown"` and `"json"`.                       |
-| `runExamples`             | `true`                                                             | New. Set to `false` to skip type-checking and running the examples.    |
-| `exampleTimeout`          | `30000`                                                            | New. Milliseconds an example may run.                                  |
-| `tsconfig`                | `"tsconfig.json"`                                                  | New. The tsconfig to start from.                                       |
-| `sourceUrl`               | the GitHub or GitLab repository in `package.json`, at `blob/HEAD/` | New. Base URL of the "source" links. Set to `false` to leave them out. |
-| `printWidth`              | `120`                                                              | New. Width at which signatures break; at least 40.                     |
-| `singleQuote`             | `true`                                                             | New. Quote style for string literals in signatures.                    |
+| Key                       | Default                                                            |                                                                                        |
+| ------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| `projectName`             | `name` in `package.json`                                           | The site header shows it. Examples import the package by this name.                    |
+| `projectHomepage`         | `homepage` in `package.json`, else its repository URL              | The site header links to it.                                                           |
+| `srcDir`                  | `"src"`                                                            | The directory of the sources.                                                          |
+| `outDir`                  | `"docs"`                                                           | The directory of the documentation.                                                    |
+| `exclude`                 | `[]`                                                               | Glob patterns of source files to skip, such as `"src/internal/**"`.                    |
+| `enforceVersion`          | `true`                                                             | When `true`, every documented export must have `@since`.                               |
+| `enforceDescriptions`     | `false`                                                            | When `true`, every export and module must have a description.                          |
+| `enforceExamples`         | `false`                                                            | When `true`, every export must have an `@example`.                                     |
+| `enableSearch`            | `true`                                                             | Turns on search in the HTML site and in the Jekyll theme.                              |
+| `theme`                   | `"pmarsceill/just-the-docs"`                                       | The Jekyll `remote_theme` for the Markdown output.                                     |
+| `parseCompilerOptions`    | `{}`                                                               | Compiler options that override your tsconfig, for reading the sources.                 |
+| `examplesCompilerOptions` | `{}`                                                               | Compiler options that override your tsconfig, for the examples.                        |
+| `outputs`                 | `["html"]`                                                         | New. The outputs to write: any of `"html"`, `"markdown"` and `"json"`.                 |
+| `runExamples`             | `true`                                                             | New. When `false`, fp-ts-docs does not type-check or run the examples.                 |
+| `exampleTimeout`          | `30000`                                                            | New. The time in milliseconds that one example can run.                                |
+| `tsconfig`                | `"tsconfig.json"`                                                  | New. The tsconfig to start from.                                                       |
+| `sourceUrl`               | the GitHub or GitLab repository in `package.json`, at `blob/HEAD/` | New. The base URL of the "source" links. When `false`, the pages have no source links. |
+| `printWidth`              | `120`                                                              | New. The width at which signatures break. The minimum is 40.                           |
+| `singleQuote`             | `true`                                                             | New. The quote style for string literals in signatures.                                |
 
 For example:
 
@@ -125,7 +124,7 @@ For example:
 
 ## Writing documentation
 
-The first JSDoc comment in a file documents the module. Each exported function, constant, type alias, interface and class is documented by the comment above it:
+The first JSDoc comment in a file documents the module. The comment above each exported function, constant, type alias, interface and class documents that declaration:
 
 ```ts
 /**
@@ -142,17 +141,17 @@ The first JSDoc comment in a file documents the module. Each exported function, 
 export const map = <A, B>(f: (a: A) => B) => (fa: Option<A>): Option<B> => ...
 ```
 
-| Tag                    | Meaning                                                                       |
-| ---------------------- | ----------------------------------------------------------------------------- |
-| `@since`               | The version that added it.                                                    |
-| `@category`            | Groups declarations on the page. Without one, they go under `utils`.          |
-| `@example`             | Code shown on the page, type-checked and run. Repeat it for several examples. |
-| `@deprecated`          | Strikes the name through, adds a badge and shows the tag's text.              |
-| `@internal`, `@ignore` | Leaves the declaration out.                                                   |
+| Tag                    | Meaning                                                                                              |
+| ---------------------- | ---------------------------------------------------------------------------------------------------- |
+| `@since`               | The version that added the declaration.                                                              |
+| `@category`            | Puts declarations in a group on the page. Declarations without a category go under `utils`.          |
+| `@example`             | Code that the page shows and that fp-ts-docs type-checks and runs. Repeat the tag for more examples. |
+| `@deprecated`          | Strikes through the name, adds a badge and shows the text of the tag.                                |
+| `@internal`, `@ignore` | Leaves the declaration out.                                                                          |
 
-Class pages also list static methods, methods and public instance properties, each with its own comment.
+Class pages also list static methods, methods and public instance properties. Each of them has its own comment.
 
-A re-export is documented by a comment on each name, as in docs-ts. The comment above `export {` only covers the first name:
+As in docs-ts, a comment on each name documents a re-export. The comment above `export {` documents only the first name:
 
 ```ts
 export {
@@ -167,22 +166,24 @@ export {
 } from "./internal.ts";
 ```
 
-The checks report every problem at once:
+The checks report all the problems at the same time. They report:
 
-- a module without a comment, when `enforceVersion` or `enforceDescriptions` is on;
-- a re-exported name without a comment;
-- a missing `@since`, when `enforceVersion` is on;
-- an empty `@category`;
-- a missing description, when `enforceDescriptions` is on;
-- a missing `@example`, when `enforceExamples` is on.
+- A module without a comment, when `enforceVersion` or `enforceDescriptions` is `true`.
+- A re-exported name without a comment.
+- A missing `@since`, when `enforceVersion` is `true`.
+- An empty `@category`.
+- A missing description, when `enforceDescriptions` is `true`.
+- A missing `@example`, when `enforceExamples` is `true`.
 
 ## Examples
 
-Every `@example` is compiled as an ES module of its own. It uses your tsconfig plus `examplesCompilerOptions`, with `noUnusedLocals` and `noUnusedParameters` off; without a tsconfig, it uses strict mode. Each example then runs on its own, up to eight at a time. When fp-ts-docs runs in your project's folder, as the command line does, each example gets a fresh worker thread: its own modules and globals, but the process's working directory, so `process.chdir()` is not available. Otherwise each example gets a Node process started in your project's folder.
+fp-ts-docs compiles every `@example` as a separate ES module. It uses your tsconfig with `examplesCompilerOptions` over it, and it turns off `noUnusedLocals` and `noUnusedParameters`. Without a tsconfig, it uses strict mode. Then it runs each example separately, at most eight at the same time.
 
-- An example passes when it finishes without throwing. Use `assert` to check results.
-- Packages resolve from your project, so examples can import anything your library depends on.
-- Each example has `exampleTimeout` milliseconds to finish. A failure or a timeout names the file, the declaration and the example, with line numbers inside the example:
+When fp-ts-docs runs in the directory of your project, as the command line does, each example gets a new worker thread. The thread has its own modules and globals, but it shares the working directory of the process. For this reason, `process.chdir()` is not available in examples. In other cases, each example gets a Node process that starts in the directory of your project.
+
+- An example passes when it finishes without an exception. Use `assert` to test the results.
+- Packages resolve from your project, so examples can import all the dependencies of your library.
+- Each example has `exampleTimeout` milliseconds to finish. A failure or a timeout names the file, the declaration and the example. The line numbers count from the start of the example:
 
 ```
 src/index.ts#inc example 1 failed:
@@ -193,44 +194,44 @@ src/index.ts#inc example 1 failed:
       at <anonymous> (example:3:8)
 ```
 
-Turn examples off with `--no-examples` or `"runExamples": false`.
+To turn off the examples, use `--no-examples` or set `"runExamples": false`.
 
 ## Outputs
 
 ### `html`
 
-A static site in `outDir`. It needs no Jekyll and works from `file://` as well as from GitHub Pages.
+fp-ts-docs writes a static site in `outDir`. The site does not need Jekyll. It works from `file://` and from GitHub Pages. It contains these files:
 
-- `index.html`: your `docs/index.md` with its front matter removed, or else your README.
-- `modules/index.html`: every module.
-- `modules/<Module>.ts.html`: one page per module, at docs-ts's URLs and anchors.
-- `assets/`: the style, the script and the search index.
+- `index.html`: your `docs/index.md` without its front matter. If that file does not exist, your README.
+- `modules/index.html`: a list of every module.
+- `modules/<Module>.ts.html`: one page for each module, at the URLs and anchors of docs-ts.
+- `assets/`: the style sheet, the script and the search index.
 - `.nojekyll`, unless the Markdown output is also on.
 
-Pages have a module sidebar and an outline of the current page. They also have:
+Each page has a sidebar of modules and an outline of the current page. The pages also have:
 
-- light and dark mode;
-- search over every module and export (`/` or `Ctrl`/`⌘` `K`);
-- highlighted signatures in which type names link to their documentation, also when written through a namespace import of another module (`M.Module`);
-- copy buttons on code blocks;
-- `since` and `deprecated` badges, and a note with what `@deprecated` says;
-- links to the source.
+- Light and dark mode.
+- Search over every module and export (`/` or `Ctrl`/`⌘` `K`).
+- Highlighted signatures, in which type names link to their documentation. This also works through a namespace import of another module (`M.Module`).
+- Copy buttons on code blocks.
+- `since` and `deprecated` badges, and a note with the text of `@deprecated`.
+- Links to the source.
 
-The HTML theme is built in. `theme` only applies to the Markdown output.
+The HTML theme is part of fp-ts-docs. The `theme` key applies only to the Markdown output.
 
 ### `markdown`
 
-docs-ts's Jekyll site:
+fp-ts-docs writes the Jekyll site of docs-ts. The site contains these files:
 
-- `modules/<Module>.ts.md`, with docs-ts's front matter, table of contents and layout;
-- `index.md` and `modules/index.md`, only when they don't exist yet;
-- `_config.yml`, created, or updated in place for `remote_theme`, `search_enabled` and the header link.
+- `modules/<Module>.ts.md`, with the front matter, table of contents and layout of docs-ts.
+- `index.md` and `modules/index.md`, only when they do not exist yet.
+- `_config.yml`. fp-ts-docs creates it, or it updates `remote_theme`, `search_enabled` and the header link in place.
 
 ### `json`
 
-`api.json`: `{ schemaVersion, project, modules }`, with every parsed module, declaration, signature, example and source location, the text of each `@deprecated` tag (`deprecation`), and the names each module imports other modules under. Missing values are `null`. `schemaVersion` changes when a change to the format could break a reader; a new field does not change it.
+fp-ts-docs writes `api.json` with the shape `{ schemaVersion, project, modules }`. It contains every parsed module, declaration, signature, example and source location. It also contains the text of each `@deprecated` tag (`deprecation`), and the names under which each module imports other modules. A missing value is `null`. `schemaVersion` changes when a change to the format can break a reader. A new field does not change it.
 
-Every output first removes its own stale pages, so a deleted module's page goes away.
+Each output first removes its own old pages, so the page of a deleted module goes away.
 
 ## As a library
 
@@ -272,37 +273,43 @@ const modules = await pipe(
 // Either<string, ReadonlyArray<Module>>
 ```
 
-`generate` reads the configuration, finds and parses the sources, runs the checks and the examples, renders, and writes. Each stage is exported on its own (`Docs.readConfig`, `Docs.discover`, `Docs.parse`, `Docs.check`, `Examples.checkExamples`, `Docs.render`, `Docs.write`) as a `ReaderTaskEither`, so stages compose with `pipe` and `RTE.chain`. The renderers are exported too (`Html.renderer`, `Markdown.renderer`, `Json.renderer`). To replace one, pass your own `Renderer` in `generate`'s second argument.
+`generate` does the full run. It reads the configuration, finds and parses the sources, and runs the checks and the examples. Then it renders the outputs and writes them.
 
-`FileSystem` and `Logger` are interfaces, so tests can run the whole generator without touching the disk.
+Each stage is also exported as a `ReaderTaskEither`: `Docs.readConfig`, `Docs.discover`, `Docs.parse`, `Docs.check`, `Examples.checkExamples`, `Docs.render` and `Docs.write`. Thus you can compose stages with `pipe` and `RTE.chain`. A renderer turns the parsed modules into the files of one output. The renderers are exported too: `Html.renderer`, `Markdown.renderer` and `Json.renderer`. To replace a renderer, give your own `Renderer` in the second argument of `generate`.
+
+`FileSystem` and `Logger` are interfaces, so tests can run the full generator without access to the disk.
 
 The [API reference](https://velocityzen.github.io/fp-ts-docs/) describes every module and export.
 
 ## Development
 
+Install the dependencies first:
+
 ```bash
 npm install
 ```
 
-| Script                  |                                                                                                                                                                                                                                                                                         |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run compile`       | Type-check everything, tests included.                                                                                                                                                                                                                                                  |
-| `npm run lint`          | ESLint, with typescript-eslint's strict and stylistic type-checked rules.                                                                                                                                                                                                               |
-| `npm run format`        | Check the formatting with Prettier.                                                                                                                                                                                                                                                     |
-| `npm run build`         | Compile `src` to `dist`.                                                                                                                                                                                                                                                                |
-| `npm run check:package` | Check the built package with publint and Are the Types Wrong, then load it through its exports map and run the command line.                                                                                                                                                            |
-| `npm test`              | Unit tests and properties.                                                                                                                                                                                                                                                              |
-| `npm run test:unit`     | Vitest unit tests.                                                                                                                                                                                                                                                                      |
-| `npm run test:props`    | [Hegel](https://github.com/hegeldev/hegel) properties, 100 cases each.                                                                                                                                                                                                                  |
-| `npm run test:nightly`  | The properties with 2000 cases each.                                                                                                                                                                                                                                                    |
-| `npm run test:fuzz`     | Fuzz every parser and renderer: generated and broken modules, hostile text with a time budget, any JSON as configuration. 300 cases each; `FUZZ_CASES=20000` for a long run.                                                                                                            |
-| `npm run bench`         | Benchmark each stage and the text processors on synthetic libraries, a small one and one the size of fp-ts.                                                                                                                                                                             |
-| `npm run profile`       | Profile whole runs on a synthetic library and print where the time goes, by area and by function. Options: `--modules`, `--declarations`, `--examples` (the share of declarations with one), `--runs`, `--top`.                                                                         |
-| `npm run docs`          | Document fp-ts-docs with itself, into `docs`, which GitHub Pages serves as the [API reference](https://velocityzen.github.io/fp-ts-docs/). Commit the result with the change: CI fails when `docs` is out of date.                                                                      |
-| `npm run release`       | Test, lint and build, then release with [release-it](https://github.com/release-it/release-it): bump the version, publish to npm, tag, push, and create a GitHub release with `RELEASE.md` as its notes. It stops before publishing when `RELEASE.md` does not mention the new version. |
+| Script                  |                                                                                                                                                                                                                                                                                                                            |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run compile`       | Type-check all the code, tests included.                                                                                                                                                                                                                                                                                   |
+| `npm run lint`          | Run ESLint with the strict and stylistic type-checked rules of typescript-eslint.                                                                                                                                                                                                                                          |
+| `npm run format`        | Report each file that does not follow the Prettier format.                                                                                                                                                                                                                                                                 |
+| `npm run build`         | Compile `src` to `dist`.                                                                                                                                                                                                                                                                                                   |
+| `npm run check:package` | Make sure that the built package passes publint and Are the Types Wrong. Then load the package through its exports map and run the command line.                                                                                                                                                                           |
+| `npm test`              | Run the unit tests and the property tests. A property test tries a rule on many generated inputs.                                                                                                                                                                                                                          |
+| `npm run test:unit`     | Run the Vitest unit tests.                                                                                                                                                                                                                                                                                                 |
+| `npm run test:props`    | Run the [Hegel](https://github.com/hegeldev/hegel) property tests, 100 cases each.                                                                                                                                                                                                                                         |
+| `npm run test:nightly`  | Run the property tests with 2000 cases each.                                                                                                                                                                                                                                                                               |
+| `npm run test:fuzz`     | Run the fuzz tests, which give random inputs to every parser and renderer. The inputs are generated and broken modules, text made to break the renderers within a time limit, and any JSON as configuration. Each test runs 300 cases. For a long run, set `FUZZ_CASES=20000`.                                             |
+| `npm run bench`         | Benchmark each stage and the text processors on two synthetic libraries: a small one, and one the size of fp-ts.                                                                                                                                                                                                           |
+| `npm run profile`       | Profile full runs on a synthetic library, and print where the time goes, by area and by function. Its command-line options are `--modules`, `--declarations`, `--examples` (the share of declarations with an example), `--runs` and `--top`.                                                                              |
+| `npm run docs`          | Document fp-ts-docs with itself into `docs`. GitHub Pages serves `docs` as the [API reference](https://velocityzen.github.io/fp-ts-docs/). Commit the result with your change, because CI fails when `docs` is out of date.                                                                                                |
+| `npm run release`       | Test, lint and build, then release with [release-it](https://github.com/release-it/release-it). release-it increases the version, publishes to npm, adds a tag, pushes, and makes a GitHub release with `RELEASE.md` as its notes. If `RELEASE.md` does not mention the new version, release-it stops before it publishes. |
 
-The code is written with [fp-ts](https://github.com/gcanti/fp-ts), [io-ts](https://github.com/gcanti/io-ts) and [fp-ts-iterators](https://github.com/velocityzen/fp-ts-iterators). Each stage is a `ReaderTaskEither` over the environment, and all compiler access goes through `src/typescript.ts`. Tests run against the libraries in `tests/fixtures`. Markdown pages are compared with the snapshots in `tests/__snapshots__`. The properties and fuzzers draw from wide inputs on purpose (any Unicode, lone surrogates, control characters, CRLF, every corner of TypeScript's type syntax), and Hegel keeps the failing cases it finds in `.hegel/`. Benchmarks and the profiler build their libraries with `bench/library.ts`.
+The code uses [fp-ts](https://github.com/gcanti/fp-ts), [io-ts](https://github.com/gcanti/io-ts) and [fp-ts-iterators](https://github.com/velocityzen/fp-ts-iterators). Each stage is a `ReaderTaskEither` over the environment: the project directory, the file system, the logger and the configuration. All access to the compiler goes through `src/typescript.ts`.
+
+The tests run against the libraries in `tests/fixtures`. They compare the Markdown pages with the snapshots in `tests/__snapshots__`. The property tests and the fuzz tests use wide inputs on purpose: any Unicode, lone surrogates, control characters, CRLF, and every part of the TypeScript type syntax. Hegel keeps the failing cases that it finds in `.hegel/`. The benchmarks and the profiler build their libraries with `bench/library.ts`.
 
 ## License
 
-MIT
+fp-ts-docs uses the MIT license.

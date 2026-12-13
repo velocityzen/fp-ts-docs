@@ -1,9 +1,10 @@
 /**
- * Lays out declaration signatures the way docs-ts's Prettier pass did:
- * statement semicolons are dropped, string literals prefer single quotes,
- * `( )`, `< >` and `[ ]` are re-fitted to the print width, and `{ }` bodies
- * stay expanded when they were written expanded. Signatures with comments keep
- * the author's layout.
+ * Lays out declaration signatures as the Prettier pass of docs-ts did. The
+ * formatter drops the semicolons that end statements, and it prefers single
+ * quotes for string literals. It lays out `( )`, `< >` and `[ ]` again to fit
+ * the print width. A `{ }` body stays expanded when the author wrote it
+ * expanded. When a signature has comments, the formatter keeps the layout of
+ * the author.
  *
  * @since 0.1.0
  */
@@ -14,8 +15,8 @@ import { pipe } from "fp-ts/lib/function.js";
 import { type Token, tokenize } from "./tokens.ts";
 
 /**
- * How signatures are laid out: the line width, and the quote for string
- * literals.
+ * The values that control the layout of signatures: the line width, and the
+ * quote for string literals.
  *
  * @category model
  * @since 0.1.0
@@ -26,7 +27,7 @@ export interface FormatOptions {
 }
 
 /**
- * Prettier's settings in docs-ts.
+ * The values that docs-ts passed to Prettier.
  *
  * @category constants
  * @since 0.1.0
@@ -47,8 +48,8 @@ const isTerminated = (literal: string, quote: string): boolean => {
 };
 
 /**
- * Re-quotes a string literal with the preferred quote, unless the other one
- * needs fewer escapes: Prettier's rule.
+ * Writes a string literal again with the preferred quote, unless the other
+ * quote needs fewer escapes. Prettier uses the same rule.
  *
  * @category formatters
  * @since 0.1.0

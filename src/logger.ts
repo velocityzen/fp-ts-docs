@@ -8,7 +8,8 @@ import type * as IO from "fp-ts/lib/IO.js";
 import { styleText } from "node:util";
 
 /**
- * Four levels of messages, each written by an `IO`.
+ * Four levels of messages. The function for each level returns an `IO` that
+ * writes the message.
  *
  * @category model
  * @since 0.1.0
@@ -21,8 +22,8 @@ export interface Logger {
 }
 
 /**
- * Writes to the console; `debug` only when `verbose` is set. Colors follow
- * `NO_COLOR` and the terminal, through `util.styleText`.
+ * Writes to the console. It writes `debug` messages only when `verbose` is set.
+ * The colors follow `NO_COLOR` and the terminal, through `util.styleText`.
  *
  * @category instances
  * @since 0.1.0

@@ -1,7 +1,7 @@
 /**
- * Reads the documented API of each source file into the doc model. Parsing
- * only records what is written; the rules about what must be documented live
- * in `Checks`.
+ * Reads the documented API of each module into the doc model. The parser only
+ * records what the source contains. The rules about what must be documented
+ * are in `Checks`.
  *
  * @since 0.1.0
  */
@@ -38,7 +38,7 @@ import {
 
 /**
  * What a parser reads: the project directory, the source directory, the file
- * being parsed and the type checker.
+ * that it parses, and the type checker.
  *
  * @category model
  * @since 0.1.0
@@ -52,7 +52,7 @@ export interface ParserEnv {
 }
 
 /**
- * The problems a parser found, at least one.
+ * The problems that a parser found, at least one.
  *
  * @category model
  * @since 0.1.0
@@ -196,8 +196,8 @@ const parseInterface = (node: ts.InterfaceDeclaration): Parser<M.Interface> =>
   );
 
 /**
- * Exported interfaces, sorted by name. `@internal` and `@ignore` ones are
- * left out.
+ * Parses the exported interfaces and sorts them by name. It leaves out the
+ * interfaces that have an `@internal` or `@ignore` tag.
  *
  * @category parsers
  * @since 0.1.0
@@ -214,8 +214,8 @@ export const parseInterfaces: Parser<ReadonlyArray<M.Interface>> = pipe(
 // -------------------------------------------------------------------------------------
 
 /**
- * Exported type aliases, sorted by name. `@internal` and `@ignore` ones are
- * left out.
+ * Parses the exported type aliases and sorts them by name. It leaves out the
+ * type aliases that have an `@internal` or `@ignore` tag.
  *
  * @category parsers
  * @since 0.1.0
@@ -400,8 +400,8 @@ const constSignature = (
 };
 
 /**
- * Function declarations, with their overloads, and `const`s initialized with
- * a function.
+ * Parses the function declarations, with their overloads, and the `const`s
+ * initialized with a function.
  *
  * @category parsers
  * @since 0.1.0
@@ -435,7 +435,7 @@ export const parseFunctions: Parser<ReadonlyArray<M.Function>> = pipe(
 );
 
 /**
- * `const`s initialized with anything but a function.
+ * Parses the `const`s initialized with any value that is not a function.
  *
  * @category parsers
  * @since 0.1.0
@@ -566,8 +566,9 @@ const parseClass =
   };
 
 /**
- * Exported classes, with their methods and properties, sorted by name.
- * `@internal` and `@ignore` ones are left out.
+ * Parses the exported classes, with their methods and properties, and sorts
+ * them by name. It leaves out the classes that have an `@internal` or
+ * `@ignore` tag.
  *
  * @category parsers
  * @since 0.1.0
@@ -688,7 +689,8 @@ const parseExportDeclaration =
   };
 
 /**
- * `export { a } from "./a"`, `export { a }` and documented `export * as A`.
+ * Parses the exports: `export { a } from "./a"`, `export { a }` and a
+ * documented `export * as A`.
  *
  * @category parsers
  * @since 0.1.0
@@ -732,10 +734,10 @@ const aliasedModule = (
   );
 
 /**
- * The names the module imports other source modules under: `M` in
- * `import * as M from "./model.ts"`, and namespaces imported from a module
- * that re-exports them with `export * as`. Modules outside `srcDir`, packages
- * included, are left out.
+ * The names under which the module imports other source modules. This
+ * includes `M` in `import * as M from "./model.ts"`, and namespaces imported
+ * from a module that re-exports them with `export * as`. It leaves out the
+ * modules outside `srcDir`, which includes packages.
  *
  * @category parsers
  * @since 0.1.1
@@ -817,8 +819,8 @@ export const parseModule: Parser<M.Module> = pipe(
 );
 
 /**
- * Parses the given files (absolute paths) of a project. Deprecated modules
- * are left out, as docs-ts does.
+ * Parses the files of a project at the given absolute paths. It leaves out
+ * deprecated modules, as docs-ts does.
  *
  * @category parsers
  * @since 0.1.0

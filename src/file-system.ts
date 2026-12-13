@@ -1,6 +1,6 @@
 /**
- * The file system the pipeline uses, as a capability so tests can swap in
- * an in-memory one.
+ * The file system that the generator uses. It is a capability, so that tests
+ * can use a file system in memory instead.
  *
  * @since 0.1.0
  */
@@ -39,8 +39,8 @@ export const File = (
 ): File => ({ path, content, overwrite });
 
 /**
- * Everything the pipeline does with files. Each operation is a `TaskEither`
- * whose error is a message, so a test can supply a file system of its own.
+ * All the file operations of the generator. Each operation is a `TaskEither`
+ * whose error is a message, so that a test can supply its own file system.
  *
  * @category model
  * @since 0.1.0
@@ -52,18 +52,24 @@ export interface FileSystem {
     content: string,
   ) => TE.TaskEither<string, void>;
   readonly exists: (path: string) => TE.TaskEither<string, boolean>;
-  /** Deletes the files matching a glob, relative to `cwd`. */
+  /** Deletes the files that match a glob, relative to `cwd`. */
   readonly remove: (
     cwd: string,
     pattern: string,
   ) => TE.TaskEither<string, void>;
-  /** Deletes a directory and what it holds. */
+  /** Deletes a directory and its contents. */
   readonly removeDirectory: (path: string) => TE.TaskEither<string, void>;
-  /** Creates a fresh directory in the system's temporary folder; its real path. */
+  /**
+   * Creates a new directory in the temporary directory of the system, and returns
+   * its real path.
+   */
   readonly makeTemporaryDirectory: (
     prefix: string,
   ) => TE.TaskEither<string, string>;
-  /** Files matching a glob relative to `cwd`, minus `exclude` globs. Paths are relative, with `/`. */
+  /**
+   * Returns the files that match a glob relative to `cwd`, except the files
+   * that match the `exclude` globs. The paths are relative and use `/`.
+   */
   readonly search: (
     cwd: string,
     pattern: string,
@@ -79,8 +85,8 @@ const attempt = <A>(f: () => Promise<A>): TE.TaskEither<string, A> =>
   TE.tryCatch(f, message);
 
 /**
- * Whether a relative path matches any of the globs. A leading `./` on either
- * side is ignored, as glob tools do.
+ * Tells whether a relative path matches any of the globs. It ignores a leading
+ * `./` on the path and on each glob, as glob tools do.
  *
  * @category utils
  * @since 0.1.0
@@ -98,7 +104,7 @@ export const isExcluded =
   };
 
 /**
- * Replaces the platform's path separators with `/`.
+ * Replaces the path separators of the platform with `/`.
  *
  * @category utils
  * @since 0.1.0
@@ -169,8 +175,8 @@ const parallelLimit = (n: number): number =>
   n >= 1 ? Math.min(Math.floor(n), Number.MAX_SAFE_INTEGER) : 1;
 
 /**
- * Writes files, `concurrency` at a time, stopping at the first failure.
- * `concurrency` is rounded down, and is at least 1.
+ * Writes the files, `concurrency` at a time, and stops at the first failure.
+ * The function rounds `concurrency` down, and the limit is at least 1.
  *
  * @category utils
  * @since 0.1.0

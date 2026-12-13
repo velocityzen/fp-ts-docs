@@ -1,73 +1,76 @@
 /**
- * fp-ts-docs as a library: run the whole generator with `Docs.generate`, or
- * use the stages, the model and the renderers on their own.
+ * This module exports fp-ts-docs as a library. You can run the whole generator
+ * with `Docs.generate`, or use the stages, the model and the renderers on
+ * their own.
  *
  * @since 0.1.0
  */
 
 /**
- * The documentation rules, and `check` to apply them.
+ * The documentation rules, and the `check` function that applies them.
  *
  * @since 0.1.0
  */
 export * as Checks from "./checks.ts";
 /**
- * Parsing and printing doc comments.
+ * Parses and prints doc comments.
  *
  * @since 0.1.0
  */
 export * as Comment from "./comment.ts";
 /**
- * The settings, their defaults, and the decoders for the configuration file and
- * `package.json`.
+ * The configuration keys, their defaults, and the decoders for the
+ * configuration file and `package.json`.
  *
  * @since 0.1.0
  */
 export * as Config from "./config.ts";
 /**
- * The generator, whole with `generate` or stage by stage.
+ * The generator. It runs whole with `generate`, or one stage at a time.
  *
  * @since 0.1.0
  */
 export * as Docs from "./docs.ts";
 /**
- * Type-checking and running `@example` blocks.
+ * Type-checks and runs `@example` blocks.
  *
  * @since 0.1.0
  */
 export * as Examples from "./examples.ts";
 /**
- * The file system capability, and the machine's.
+ * The file system capability, and the implementation that uses the file
+ * system of the machine.
  *
  * @since 0.1.0
  */
 export * as FileSystem from "./file-system.ts";
 /**
- * The HTML site.
+ * The renderer for the static HTML site.
  *
  * @since 0.1.0
  */
 export * as Html from "./html.ts";
 /**
- * The documentation model as `api.json`.
+ * The renderer that writes the documentation model as `api.json`.
  *
  * @since 0.1.0
  */
 export * as Json from "./json.ts";
 /**
- * The logger capability: the console, or memory for tests.
+ * The logger capability. It writes to the console, or to memory for tests.
  *
  * @since 0.1.0
  */
 export * as Logger from "./logger.ts";
 /**
- * docs-ts's Jekyll Markdown site.
+ * The renderer for the Jekyll Markdown site in the docs-ts format.
  *
  * @since 0.1.0
  */
 export * as Markdown from "./markdown.ts";
 /**
- * The documentation model the parser produces and the renderers read.
+ * The documentation model that the parser produces and that the renderers
+ * read.
  *
  * @since 0.1.0
  */
@@ -86,25 +89,28 @@ export * as Parser from "./parser.ts";
 export * as Signature from "./signature.ts";
 export type {
   /**
-   * What the generator needs from the outside world: a directory, a file system and a logger.
+   * What the generator needs from the outside world: a directory, a file
+   * system and a logger.
    *
    * @since 0.1.0
    */
   Capabilities,
   /**
-   * `Capabilities` plus the resolved configuration, available to every stage and renderer.
+   * `Capabilities` plus the resolved configuration. Every stage and every
+   * renderer can use it.
    *
    * @since 0.1.0
    */
   Environment,
   /**
-   * The files a renderer produces, and the globs of stale files to remove first.
+   * The files that a renderer produces, and the globs of stale files to remove
+   * first.
    *
    * @since 0.1.0
    */
   Rendered,
   /**
-   * An output format: turns the parsed modules into files.
+   * An output format. A renderer turns the parsed modules into files.
    *
    * @since 0.1.0
    */

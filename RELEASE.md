@@ -1,8 +1,6 @@
 # fp-ts-docs 1.1.0
 
-Deprecated declarations now say what to use instead. The text of a
-`@deprecated` tag is shown on the HTML site and the Markdown pages, and
-`api.json` includes it. In 1.0.0 that text was left out.
+Deprecated declarations now tell the reader what to use instead. The HTML site and the Markdown pages show the text of a `@deprecated` tag, and `api.json` includes it. Version 1.0.0 left out that text.
 
 ```ts
 /**
@@ -13,24 +11,14 @@ Deprecated declarations now say what to use instead. The text of a
  */
 ```
 
-## ✨ New Features
+## New features
 
-- **Markdown pages show what `@deprecated` says**, under **Deprecated**,
-  between the description and **Signature**. A `@deprecated` tag with no text
-  changes nothing, so those pages stay as docs-ts wrote them.
-- **`api.json` and the documentation model include the text.** Every module,
-  declaration and class member in `api.json` has `deprecation`: the tag's text,
-  or `null`. Its `schemaVersion` stays 1. `Model.Documentable` has
-  `deprecation`, which is `None` when the tag has no text, and `deprecated` is
-  unchanged. If you build a `Documentable` by hand rather than with
-  `Model.Documentable`, add `deprecation: O.none`.
+- Markdown pages show the text of `@deprecated` under `**Deprecated**`, between the description and `**Signature**`. A `@deprecated` tag without text changes nothing, so those pages stay as docs-ts wrote them.
+- In `api.json`, every module, declaration and class member has a `deprecation` field. Its value is the text of the tag, or `null`. The `schemaVersion` stays 1.
+- `Model.Documentable` has a `deprecation` field, which is `None` when the tag has no text. The `deprecated` field does not change. If you build a `Documentable` without `Model.Documentable`, add `deprecation: O.none`.
 
-## 🐛 Fixes
+## Fixes
 
-- **The HTML site left out what `@deprecated` says.** A deprecated
-  declaration had a badge and a struck-through name, so readers never learned
-  what to use instead. Now a "Deprecated" note under the description shows the
-  tag's text as Markdown, with its links and paragraphs.
+- The HTML site now shows the text of `@deprecated`. Before, a deprecated declaration had only a badge and a struck-through name, so readers did not learn what to use instead. Now a "Deprecated" note under the description shows the text of the tag as Markdown, with its links and paragraphs.
 
-**Full changelog:**
-https://github.com/velocityzen/fp-ts-docs/compare/1.0.0...1.1.0
+Full changelog: https://github.com/velocityzen/fp-ts-docs/compare/1.0.0...1.1.0

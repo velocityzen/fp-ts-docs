@@ -1,7 +1,7 @@
 /**
- * The documentation model as JSON, for other tools: `outDir/api.json`.
- * `Option` fields become the value or `null`; everything else is the model
- * as parsed, with signatures unformatted.
+ * Writes the documentation model as JSON to `outDir/api.json`, for other tools
+ * to read. Each `Option` field becomes its value or `null`. All other fields
+ * are the model as the parser made it, and the signatures are not formatted.
  *
  * @since 0.1.0
  */
@@ -14,7 +14,8 @@ import type * as M from "./model.ts";
 import * as Outline from "./outline.ts";
 
 /**
- * Bumped when the shape changes incompatibly.
+ * The version of the JSON shape. It increases when the shape changes in an
+ * incompatible way.
  *
  * @category model
  * @since 0.1.0
@@ -36,7 +37,7 @@ const replacer = (_key: string, value: unknown): unknown =>
 
 /**
  * The documentation model as JSON text: the schema version, the project, and
- * every module, with `None` written as `null`.
+ * every module. Each `None` becomes `null`.
  *
  * @category printers
  * @since 0.1.0

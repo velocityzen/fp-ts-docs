@@ -1,19 +1,20 @@
 /**
- * `@example` blocks are type-checked and run, as docs-ts did with ts-node,
- * but without it:
+ * fp-ts-docs type-checks and runs the `@example` blocks, as docs-ts did with
+ * ts-node, but without ts-node. It works in three steps:
  *
- * 1. every example becomes a virtual TypeScript file next to the project,
- *    with imports of the package rewritten to `srcDir` and `assert` imported
- *    when it is used;
- * 2. the TypeScript 6 compiler type-checks them with the project's sources
- *    and emits ES modules into a temporary folder (so examples may use
- *    top-level `await`);
- * 3. each example runs in its own Node process, several at a time, so a
- *    failing or hanging example is reported by name and cannot take the
- *    others down.
+ * 1. Each example becomes a virtual TypeScript file next to the project.
+ *    Imports of the package point to `srcDir`, and the file imports `assert`
+ *    when the example uses it.
+ * 2. The TypeScript 6 compiler type-checks the examples with the sources of
+ *    the project. It emits ES modules into a temporary directory, so examples can
+ *    use top-level `await`.
+ * 3. Each example runs on its own, several at a time. When the process runs
+ *    in the project directory, an example runs in a worker thread. Otherwise,
+ *    it runs in a new Node process. So the report names a failing or hanging
+ *    example, and that example cannot stop the others.
  *
- * Every documented declaration's examples run, class members and re-exports
- * included.
+ * fp-ts-docs runs the examples of every documented declaration. This includes
+ * class members and re-exports.
  *
  * @since 0.1.0
  */
@@ -59,7 +60,7 @@ import {
 export interface Example {
   /** The module's file, relative to `cwd`. */
   readonly file: string;
-  /** The documented declaration; `None` for the module's own examples. */
+  /** The documented declaration, or `None` for the examples of the module itself. */
   readonly owner: O.Option<string>;
   /** Position among the owner's examples, from 0. */
   readonly index: number;
@@ -67,7 +68,7 @@ export interface Example {
 }
 
 /**
- * How an example is named in messages: `lib/Iterable.ts#map example 2`.
+ * The name of an example in messages: `lib/Iterable.ts#map example 2`.
  *
  * @category utils
  * @since 0.1.0
@@ -125,9 +126,9 @@ const escapeRegExp = (s: string): string =>
   s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * Points imports of the package itself (`name`, `name/Module`, and the
- * `name/lib/Module`, `es6`, `dist`, `build` and `src` forms) at `target`,
- * the source directory, so examples run against the sources.
+ * Points imports of the package itself at `target`, the source directory, so
+ * examples run against the sources. It rewrites `name`, `name/Module`, and the
+ * `name/lib/Module`, `es6`, `dist`, `build` and `src` forms.
  *
  * @category utils
  * @since 0.1.0
@@ -154,9 +155,9 @@ const bindsAssert =
   /\bimport\s+(?:\*\s*as\s+assert\b|assert\b|\{[^}]*\bassert\b[^}]*\})|\b(?:const|let|var)\s+assert\b/;
 
 /**
- * Imports `node:assert` when the example uses `assert` without binding it.
- * The import goes last (imports are hoisted), so line numbers in messages
- * match the example as written.
+ * Imports `node:assert` when the example uses `assert` but does not bind it.
+ * The import goes at the end, because JavaScript hoists imports. So the line
+ * numbers in messages match the example as written.
  *
  * @category utils
  * @since 0.1.0
@@ -206,9 +207,9 @@ export interface Prepared {
 }
 
 /**
- * Turns examples into virtual source files next to the project: imports of the
- * package itself point to `srcDir`, and `assert` is imported when an example
- * uses it without importing it.
+ * Turns examples into virtual source files next to the project. Imports of the
+ * package itself point to `srcDir`. When an example uses `assert` but does not
+ * import it, the file imports it.
  *
  * @category utils
  * @since 0.1.0
@@ -245,11 +246,12 @@ const hasNodeTypes = (cwd: string): boolean => {
 };
 
 /**
- * The compiler options for examples: the project's tsconfig, unused names
- * allowed, then `examplesCompilerOptions`, then what running them needs (ES
- * modules emitted to `outDir`, every example a module so it may use
- * top-level `await`). Node's types are added when installed, so `assert`
- * type-checks.
+ * The compiler options for examples. They start from the project's tsconfig,
+ * with unused names allowed. Then `examplesCompilerOptions` apply, then the
+ * compiler options that running the examples needs. These emit ES modules to
+ * `outDir` and make every example a module, so that it can use top-level
+ * `await`. When Node's types are installed, the compiler options include them
+ * too, so that `assert` type-checks.
  *
  * @category utils
  * @since 0.1.0
@@ -344,8 +346,9 @@ const problemMessage =
     );
 
 /**
- * Type-checks and emits the examples with the sources they import. Errors
- * in the project's own files are left to its build.
+ * Type-checks and emits the examples with the sources that they import. It
+ * does not report errors in the files of the project itself, and leaves them
+ * to the build of the project.
  *
  * @category utils
  * @since 0.1.0
@@ -426,8 +429,8 @@ const describeFailure = (stderr: string, fileName: string): string => {
 };
 
 /**
- * Runs one compiled example in a fresh Node process. `Some` describes the
- * failure.
+ * Runs one compiled example in a new Node process. When the example fails, the
+ * result is `Some` with a description of the failure.
  *
  * @category utils
  * @since 0.1.0
@@ -482,9 +485,10 @@ const describeError = (error: unknown, fileName: string): string =>
   );
 
 /**
- * Runs one compiled example in a fresh worker thread: much quicker to start
- * than a process, with modules and globals of its own, but the process's
- * working directory. `Some` describes the failure.
+ * Runs one compiled example in a new worker thread. A worker thread starts
+ * much faster than a process and has its own modules and globals. But it uses
+ * the working directory of the process. When the example fails, the result is
+ * `Some` with a description of the failure.
  *
  * @category utils
  * @since 0.1.0
@@ -560,10 +564,12 @@ export const concurrency = (): number =>
   Math.max(1, Math.min(8, os.availableParallelism()));
 
 /**
- * Runs the examples, `concurrency()` at a time; the failures, in example
- * order. They run in worker threads when the process works in the project's
- * directory, as the command line does, and in processes started there
- * otherwise, so an example always sees the project as its working directory.
+ * Runs the examples, `concurrency()` at a time, and returns the failures in the
+ * order of the examples. When the working directory of the process is the
+ * project directory, as with the command line, the examples run in worker
+ * threads. Otherwise, each example runs in a new process that starts in the
+ * project directory. So an example always sees the project as its working
+ * directory.
  *
  * @category utils
  * @since 0.1.0
@@ -592,8 +598,8 @@ const runner = (
 // -------------------------------------------------------------------------------------
 
 /**
- * Type-checks and runs every example, unless `runExamples` is off. All
- * failures are reported together.
+ * Type-checks and runs every example when `runExamples` is on. It reports all
+ * failures together.
  *
  * @category stages
  * @since 0.1.0

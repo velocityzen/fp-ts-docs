@@ -1,8 +1,8 @@
 /**
- * docs-ts's Jekyll output: one Markdown page per module under
- * `outDir/modules`, plus `index.md`, `modules/index.md` and `_config.yml`
- * for the just-the-docs theme. The pages come out already formatted, so no
- * Prettier pass is needed.
+ * The Jekyll site in the docs-ts format: one Markdown page for each module
+ * under `outDir/modules`, plus `index.md`, `modules/index.md` and
+ * `_config.yml` for the just-the-docs theme. The renderer writes the pages
+ * already formatted, so they do not need a Prettier pass.
  *
  * @since 0.1.0
  */
@@ -130,7 +130,7 @@ const tableOfContents = (
 // -------------------------------------------------------------------------------------
 
 /**
- * One module page.
+ * The Markdown page of one module.
  *
  * @category printers
  * @since 0.1.0
@@ -186,7 +186,7 @@ export const printModule = (
 };
 
 /**
- * Where a module's page goes.
+ * The output path of the page for a module.
  *
  * @category printers
  * @since 0.1.0
@@ -204,8 +204,9 @@ const homepageHeader = (config: Config): string =>
     : "Homepage";
 
 /**
- * Updates an existing `_config.yml` the way docs-ts did: the theme, search
- * and the project's GitHub link, leaving everything else alone.
+ * Updates an existing `_config.yml` as docs-ts did. It changes the lines for
+ * the theme, for search and for the GitHub link of the project, and leaves
+ * all other lines unchanged.
  *
  * @category printers
  * @since 0.1.0
@@ -220,8 +221,9 @@ export const updateConfigYml = (previous: string, config: Config): string =>
     );
 
 /**
- * The `_config.yml` written when there is none: the theme, search, and an aux
- * link to the project's homepage.
+ * The `_config.yml` that the renderer writes when there is no `_config.yml`:
+ * the theme, whether search is on, and an aux link to the homepage of the
+ * project.
  *
  * @category printers
  * @since 0.1.0
@@ -261,8 +263,9 @@ const configYml: RTE.ReaderTaskEither<Environment, string, File> = (env) => {
 };
 
 /**
- * docs-ts's Jekyll site: a page per module, the index pages, and
- * `_config.yml`, created or updated.
+ * The Jekyll site in the docs-ts format: a page for each module, the index
+ * pages, and `_config.yml`. The renderer creates `_config.yml`, or updates
+ * the file that exists.
  *
  * @category renderers
  * @since 0.1.0

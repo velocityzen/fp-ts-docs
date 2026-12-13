@@ -1,6 +1,6 @@
 /**
- * Doc comment parsing. It follows doctrine, the parser docs-ts used, so the
- * same comments give the same descriptions, tags and examples.
+ * Doc comment parsing. It follows doctrine, the parser that docs-ts used, so
+ * the same comments give the same descriptions, tags and examples.
  *
  * @since 0.1.0
  */
@@ -10,8 +10,8 @@ import * as RA from "fp-ts/lib/ReadonlyArray.js";
 import { flow, pipe } from "fp-ts/lib/function.js";
 
 /**
- * A block tag such as `@since 0.1.0`: its title without the `@`, and its text,
- * `None` when it has none.
+ * A block tag such as `@since 0.1.0`: its title without the `@`, and its text.
+ * The text is `None` when the tag has no text.
  *
  * @category model
  * @since 0.1.0
@@ -84,8 +84,8 @@ const unwrapStep = (
 };
 
 /**
- * Strips the comment delimiters and the leading `*` of every line, keeping
- * the indentation after the first space, as doctrine's `unwrap` does.
+ * Removes the comment delimiters and the leading `*` of every line, as
+ * doctrine's `unwrap` does. It keeps the indentation after the first space.
  *
  * @category parsers
  * @since 0.1.0
@@ -213,7 +213,7 @@ export const hasTag = (title: string): ((comment: Comment) => boolean) =>
   flow(getTags(title), RA.isNonEmpty);
 
 /**
- * The value of the first tag with the given title. `Some(None)` means the
+ * The value of the first tag with the given title. `Some(None)` means that the
  * tag is there without a value.
  *
  * @category utils
@@ -243,8 +243,8 @@ export const getTagValues = (
   );
 
 /**
- * Prints a comment back as a `/** ... *\/` block. `parseComment` gives the
- * same comment back for anything it can represent.
+ * Prints a comment back as a `/** ... *\/` block. When `printComment` can
+ * represent a comment, `parseComment` reads the same comment back.
  *
  * @category printers
  * @since 0.1.0

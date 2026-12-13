@@ -1,8 +1,9 @@
 /**
- * The whole run, stage by stage: read `package.json` and the configuration,
- * find the modules, parse them, check them, run their examples, render every
- * selected output and write it. Each stage is a `ReaderTaskEither` over the
- * injected capabilities, so it can run (and be tested) on its own.
+ * The stages of the whole run. In order, they read `package.json` and the
+ * configuration, find the modules, parse them, check them, run their examples,
+ * render each selected output and write it. Each stage is a `ReaderTaskEither`
+ * over the injected capabilities, so each stage can run on its own, for
+ * example in a test.
  *
  * @since 0.1.0
  */
@@ -55,16 +56,16 @@ export interface Stage<A> extends RTE.ReaderTaskEither<
 > {}
 
 /**
- * How `readConfig` and `generate` find the configuration, and the settings
- * that win over it.
+ * How `readConfig` and `generate` find the configuration file, and the keys
+ * that win over the keys of that file.
  *
  * @category model
  * @since 0.1.0
  */
 export interface Options {
-  /** The configuration file, absolute or relative to `cwd`. By default `fp-ts-docs.json`, else `docs-ts.json`. */
+  /** The path of the configuration file, absolute or relative to `cwd`. The default is `fp-ts-docs.json`, or `docs-ts.json` when `fp-ts-docs.json` does not exist. */
   readonly config?: string;
-  /** Settings that win over the configuration file (the command line's). */
+  /** Keys that win over the keys of the configuration file. The command line puts its command-line options here. */
   readonly overrides?: Config.ConfigFile;
 }
 
@@ -183,8 +184,8 @@ const readConfigFile =
   };
 
 /**
- * The configuration: defaults from `package.json`, then the configuration
- * file, then `overrides`.
+ * Reads the configuration: the defaults from `package.json`, then the
+ * configuration file, then `overrides`.
  *
  * @category stages
  * @since 0.1.0
@@ -210,8 +211,8 @@ export const readConfig = (options: Options = {}): Program<Config.Config> =>
 // -------------------------------------------------------------------------------------
 
 /**
- * The source files to document: `srcDir/**\/*.ts` minus `exclude`, as
- * absolute paths.
+ * Finds the modules to document: the files that match `srcDir/**\/*.ts` and do
+ * not match `exclude`. It returns their absolute paths.
  *
  * @category stages
  * @since 0.1.0
@@ -235,8 +236,9 @@ export const discover: Stage<ReadonlyArray<string>> = ({
   );
 
 /**
- * Parses the source files (absolute paths) into modules, with the project's
- * tsconfig plus `parseCompilerOptions`. Every parse error is reported at once.
+ * Parses the source files, given as absolute paths, into modules. It uses the
+ * compiler options of the project's tsconfig, with `parseCompilerOptions` on
+ * top. It reports all parse errors together.
  *
  * @category stages
  * @since 0.1.0
@@ -272,7 +274,7 @@ export const parse =
     );
 
 /**
- * Applies the documentation rules; every problem is reported at once.
+ * Applies the documentation rules and reports all problems together.
  *
  * @category stages
  * @since 0.1.0
@@ -293,8 +295,8 @@ export const check =
 const now: IO.IO<number> = () => performance.now();
 
 /**
- * Runs a stage and reports how long it took at the debug level, which
- * `--verbose` prints.
+ * Runs a stage and logs how long it took at the debug level. The command line
+ * prints that level when you give the `--verbose` command-line option.
  *
  * @category combinators
  * @since 0.1.0
@@ -352,8 +354,9 @@ export const render =
     )(env);
 
 /**
- * Deletes stale output, then writes the files; a file that must not be
- * overwritten is written only when it is missing. The paths written.
+ * Deletes the old output, then writes the files. The stage writes a file that
+ * must not be overwritten only when that file does not exist. It returns the
+ * paths that it wrote.
  *
  * @category stages
  * @since 0.1.0

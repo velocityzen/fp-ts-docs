@@ -1,11 +1,12 @@
 /**
- * A static documentation site, no Jekyll needed: one page per module at the
- * URL docs-ts's Jekyll site used (`modules/Iterable.ts.html`, with the same
- * anchors), a home page from `docs/index.md` or the README, a module index,
- * and a client-side search index that also works from `file://`.
+ * A static documentation site that does not need Jekyll. It has one page for
+ * each module, at the same URL and with the same anchors as the Jekyll site
+ * of docs-ts (`modules/Iterable.ts.html`). It also has a home page from
+ * `docs/index.md` or the README, a module index, and a search index for the
+ * browser. The search also works from `file://`.
  *
- * Signatures and examples are highlighted at build time, and type names in
- * signatures link to their documentation.
+ * The renderer highlights signatures and examples when it builds the site.
+ * Type names in signatures link to their documentation.
  *
  * @since 0.1.0
  */
@@ -545,23 +546,23 @@ const homePage = (s: Site, markdown: O.Option<string>): string =>
 // -------------------------------------------------------------------------------------
 
 /**
- * One searchable thing: a module or a declaration.
+ * One item that the search can find: a module or a declaration.
  *
  * @category model
  * @since 0.1.0
  */
 export interface SearchEntry {
-  /** Name. */
+  /** The name. */
   readonly n: string;
-  /** Kind. */
+  /** The kind. */
   readonly k: string;
-  /** Module title. */
+  /** The title of the module. */
   readonly m: string;
-  /** URL relative to the site root. */
+  /** The URL, relative to the site root. */
   readonly u: string;
-  /** First sentence of the description. */
+  /** The first sentence of the description. */
   readonly d: string;
-  /** Deprecated. */
+  /** Marks a deprecated item. */
   readonly x?: 1;
 }
 
@@ -611,7 +612,7 @@ const searchEntries = (s: Site): ReadonlyArray<SearchEntry> =>
   });
 
 /**
- * The search index as a script, so the site also searches from `file://`.
+ * The search index as a script, so that the search also works from `file://`.
  *
  * @category printers
  * @since 0.1.0
@@ -679,8 +680,8 @@ const homeMarkdown: RTE.ReaderTaskEither<
   );
 
 /**
- * The HTML site: module pages, the home page, the module index, the search
- * index and the theme's assets.
+ * The HTML site: the module pages, the home page, the module index, the search
+ * index and the assets of the theme.
  *
  * @category renderers
  * @since 0.1.0

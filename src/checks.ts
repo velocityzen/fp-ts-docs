@@ -1,7 +1,8 @@
 /**
- * Documentation rules. Each rule looks at one documented item and returns
- * the problems it finds, with docs-ts's messages; every problem of every
- * module is reported at once. A new rule is one more function in `rules`.
+ * The documentation rules. Each rule looks at one documented item and returns
+ * the problems that it finds, with the same messages as docs-ts. The check
+ * reports all problems of all modules together. A new rule is one more
+ * function in `rules`.
  *
  * @since 0.1.0
  */
@@ -15,8 +16,8 @@ import type { Config } from "./config.ts";
 import * as M from "./model.ts";
 
 /**
- * What a rule sees: the item, the module it belongs to, and how the item is
- * named in messages.
+ * What a rule sees: the item, the module that contains it, and the name of the
+ * item in messages.
  *
  * @category model
  * @since 0.1.0
@@ -30,8 +31,9 @@ export interface Subject {
 }
 
 /**
- * A documentation rule: given the configuration, the problems it finds in one
- * item, as messages. An empty array means the item passes.
+ * A documentation rule. It takes the configuration and one item, and returns
+ * the problems that it finds in the item, as messages. An empty array means
+ * that the item passes.
  *
  * @category model
  * @since 0.1.0
@@ -48,7 +50,8 @@ const undocumented = (s: Subject): boolean =>
   (s.kind === "module" || s.kind === "export");
 
 /**
- * A module needs a doc comment when versions or descriptions are enforced.
+ * A module needs a doc comment when the configuration enforces versions or
+ * descriptions.
  *
  * @category rules
  * @since 0.1.0
@@ -72,9 +75,9 @@ export const exportDocumentation: Rule = () => (s) =>
     : [];
 
 /**
- * Every declaration needs a `@since` tag when `enforceVersion` is on. A module
- * or re-export without a doc comment is left to `moduleDocumentation` and
- * `exportDocumentation`.
+ * When `enforceVersion` is on, every declaration needs a `@since` tag. This
+ * rule skips a module or a re-export that has no doc comment.
+ * `moduleDocumentation` and `exportDocumentation` handle those.
  *
  * @category rules
  * @since 0.1.0
@@ -96,9 +99,9 @@ export const category: Rule = () => (s) =>
     : [];
 
 /**
- * Every declaration needs a description when `enforceDescriptions` is on. A
- * module or re-export without a doc comment is left to `moduleDocumentation`
- * and `exportDocumentation`.
+ * When `enforceDescriptions` is on, every declaration needs a description. This
+ * rule skips a module or a re-export that has no doc comment.
+ * `moduleDocumentation` and `exportDocumentation` handle those.
  *
  * @category rules
  * @since 0.1.0
@@ -111,7 +114,8 @@ export const description: Rule = (config) => (s) =>
     : [];
 
 /**
- * Modules are not required to have examples, as in docs-ts.
+ * When `enforceExamples` is `true`, each documented declaration must have an
+ * example. Modules do not need examples, as in docs-ts.
  *
  * @category rules
  * @since 0.1.0
@@ -125,7 +129,7 @@ export const examples: Rule = (config) => (s) =>
     : [];
 
 /**
- * The rules docs-ts applied, in its order.
+ * The rules that docs-ts applied, in the same order.
  *
  * @category rules
  * @since 0.1.0
@@ -140,7 +144,7 @@ export const rules: ReadonlyArray<Rule> = [
 ];
 
 /**
- * Every documented item of a module, the module first.
+ * Every documented item of a module, with the module first.
  *
  * @category utils
  * @since 0.1.0

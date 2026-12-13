@@ -1,6 +1,7 @@
 /**
- * Configuration: the keys of docs-ts's `docs-ts.json`, with its defaults, and
- * a few new ones. Unknown keys are reported, so typos do not pass silently.
+ * The configuration: the keys that docs-ts reads from `docs-ts.json`, with the
+ * docs-ts defaults, and a few new keys. fp-ts-docs reports unknown keys, so that
+ * typos do not pass silently.
  *
  * @since 0.1.0
  */
@@ -11,8 +12,8 @@ import { pipe } from "fp-ts/lib/function.js";
 import * as D from "io-ts/lib/Decoder.js";
 
 /**
- * What to generate: the modern HTML site, docs-ts's Jekyll Markdown, or the
- * doc model as JSON.
+ * What to generate: the modern HTML site, the Jekyll Markdown of docs-ts, or
+ * the documentation model as JSON.
  *
  * @category model
  * @since 0.1.0
@@ -20,8 +21,9 @@ import * as D from "io-ts/lib/Decoder.js";
 export type Output = "html" | "markdown" | "json";
 
 /**
- * The settings of a run: `getDefaultConfig`'s defaults, with the configuration
- * file and the command line applied over them by `resolve`.
+ * The configuration of a run. It starts with the defaults from
+ * `getDefaultConfig`. Then `resolve` applies the configuration file and the
+ * command line over them.
  *
  * @category model
  * @since 0.1.0
@@ -31,7 +33,10 @@ export interface Config {
   readonly projectHomepage: string;
   readonly srcDir: string;
   readonly outDir: string;
-  /** The Jekyll `remote_theme` written to `_config.yml` by the Markdown output. */
+  /**
+   * The Jekyll `remote_theme` that the Markdown output writes to
+   * `_config.yml`.
+   */
   readonly theme: string;
   readonly enableSearch: boolean;
   readonly enforceDescriptions: boolean;
@@ -42,13 +47,16 @@ export interface Config {
   readonly examplesCompilerOptions: Readonly<Record<string, unknown>>;
   // new in fp-ts-docs
   readonly outputs: ReadonlyArray<Output>;
-  /** Type-check and run `@example` blocks. */
+  /** Whether to type-check and run the `@example` blocks. */
   readonly runExamples: boolean;
-  /** Milliseconds one example may run. */
+  /** The longest time, in milliseconds, that one example can run. */
   readonly exampleTimeout: number;
   /** The project's tsconfig, used as the base for parsing and examples. */
   readonly tsconfig: string;
-  /** Base URL of the sources, for "view source" links. `None` hides them. */
+  /**
+   * The base URL of the sources, for the "view source" links. `None` hides
+   * them.
+   */
   readonly sourceUrl: O.Option<string>;
   readonly printWidth: number;
   readonly singleQuote: boolean;
@@ -83,8 +91,8 @@ const knownKeys = [
 ] as const;
 
 /**
- * The longest delay a Node timer takes, and so the longest `exampleTimeout`:
- * 2³¹ - 1 ms, about 24.8 days.
+ * The longest delay that a Node timer accepts, and so the longest
+ * `exampleTimeout`: 2³¹ - 1 ms, about 24.8 days.
  *
  * @category constants
  * @since 0.1.0
@@ -128,7 +136,7 @@ const ConfigDecoder = D.partial({
 });
 
 /**
- * The settings a `docs-ts.json` file can hold.
+ * The keys that a `docs-ts.json` file can hold.
  *
  * @category model
  * @since 0.1.0
@@ -136,9 +144,9 @@ const ConfigDecoder = D.partial({
 export type ConfigFile = D.TypeOf<typeof ConfigDecoder>;
 
 /**
- * Decodes a configuration file's contents. Every key is optional, and an
- * invalid value is a `Left` that explains it. Unknown keys are dropped:
- * `unknownKeys` finds them.
+ * Decodes the contents of a configuration file. Every key is optional, and an
+ * invalid value gives a `Left` that explains it. It drops unknown keys. To find
+ * them, use `unknownKeys`.
  *
  * @category decoders
  * @since 0.1.0
@@ -147,7 +155,7 @@ export const decode = (input: unknown): E.Either<string, ConfigFile> =>
   pipe(ConfigDecoder.decode(input), E.mapLeft(D.draw));
 
 /**
- * Keys of a configuration object that no setting uses.
+ * The keys of a configuration object that fp-ts-docs does not use.
  *
  * @category utils
  * @since 0.1.0
@@ -173,8 +181,8 @@ const RepositoryDecoder = D.union(
 );
 
 /**
- * The parts of `package.json` the tool reads. Unlike docs-ts, `homepage` is
- * optional.
+ * The parts of `package.json` that fp-ts-docs reads. Unlike in docs-ts,
+ * `homepage` is optional.
  *
  * @category decoders
  * @since 0.1.0
@@ -185,7 +193,7 @@ export const PackageJsonDecoder = pipe(
 );
 
 /**
- * What the tool reads from `package.json`: `name`, and `homepage` and
+ * What fp-ts-docs reads from `package.json`: `name`, and `homepage` and
  * `repository` when they are there.
  *
  * @category model
@@ -208,8 +216,9 @@ export const decodePackageJson = (
   );
 
 /**
- * The web address of a git repository, from the forms `package.json` allows:
- * `github:user/repo`, `user/repo`, `git+https://…`, `git@host:user/repo.git`.
+ * The web address of a git repository, from the forms that `package.json`
+ * allows: `github:user/repo`, `user/repo`, `git+https://…`,
+ * `git@host:user/repo.git`.
  *
  * @category utils
  * @since 0.1.0
@@ -245,8 +254,8 @@ export const repositoryUrl = (
 };
 
 /**
- * Where "view source" links point: the repository's default branch, on
- * GitHub or GitLab.
+ * Where the "view source" links point: the default branch of the repository,
+ * on GitHub or GitLab.
  *
  * @category utils
  * @since 0.1.0
@@ -270,7 +279,7 @@ export const defaultSourceUrl = (pkg: PackageJson): O.Option<string> =>
 // -------------------------------------------------------------------------------------
 
 /**
- * docs-ts's defaults, and the defaults of the new settings.
+ * The defaults of docs-ts, and the defaults of the new keys.
  *
  * @category constructors
  * @since 0.1.0

@@ -1,6 +1,6 @@
 /**
- * What the pipeline runs with: injected capabilities plus the resolved
- * configuration, and the shape every output renderer has.
+ * What the pipeline runs with: the injected capabilities and the resolved
+ * configuration. The module also defines the shape that every renderer has.
  *
  * @since 0.1.0
  */
@@ -13,7 +13,7 @@ import type { SourceFiles } from "./typescript.ts";
 
 /**
  * What a run needs from the outside world: the project directory, a file
- * system and a logger. Swap them to run the generator in memory.
+ * system and a logger. To run the generator in memory, replace them.
  *
  * @category model
  * @since 0.1.0
@@ -34,15 +34,16 @@ export interface Capabilities {
 export interface Environment extends Capabilities {
   readonly config: Config;
   /**
-   * Declaration files parsed so far in this run, for the examples' program to
-   * reuse. `generate` provides it; without it, each program parses its own.
+   * The declaration files that this run already parsed, so that the program of
+   * the examples can reuse them. `generate` provides it. Without it, each
+   * program parses its own.
    */
   readonly sourceFiles?: SourceFiles;
 }
 
 /**
- * Files a renderer writes, and globs (relative to `cwd`) of stale output to
- * delete first.
+ * The files that a renderer writes, and the globs (relative to `cwd`) of stale
+ * output that the write stage deletes first.
  *
  * @category model
  * @since 0.1.0
@@ -53,8 +54,8 @@ export interface Rendered {
 }
 
 /**
- * An output format. Renderers only read the modules, so adding one does not
- * touch parsing or checking.
+ * An output format. A renderer only reads the modules, so a new renderer does
+ * not change parsing or checking.
  *
  * @category model
  * @since 0.1.0
