@@ -3,8 +3,10 @@
  * formatter drops the semicolons that end statements, and it prefers single
  * quotes for string literals. It lays out `( )`, `< >` and `[ ]` again to fit
  * the print width. A `{ }` body stays expanded when the author wrote it
- * expanded. When a signature has comments, the formatter keeps the layout of
- * the author.
+ * expanded. A destructuring pattern, an object literal or an enum body keeps
+ * its commas when it breaks. When a signature has comments, the formatter
+ * keeps the layout of the author. The output has LF line ends and no blanks at
+ * the end of a line.
  *
  * @since 0.1.0
  */
@@ -98,28 +100,33 @@ const requoteTokens = (
 const isPunctuation = (t: Token | undefined, text: string): boolean =>
   t?.kind === "punctuation" && t.text === text;
 
-/** Drops semicolons that end a line, the text or a `{ }` body, as Prettier does with `semi: false`. */
+/**
+ * Drops semicolons that end a line, the text or a `{ }` body, as Prettier does
+ * with `semi: false`. Comments after a semicolon do not count. A semicolon
+ * stays when more code follows it on its line, as after a block comment.
+ */
 const dropSemicolons = (tokens: ReadonlyArray<Token>): ReadonlyArray<Token> =>
   pipe(
     tokens,
     RA.filterWithIndex((i, t) => {
       if (!isPunctuation(t, ";")) return true;
       let j = i + 1;
-      while (tokens[j]?.kind === "whitespace") j += 1;
+      while (tokens[j]?.kind === "whitespace" || tokens[j]?.kind === "comment")
+        j += 1;
       const next = tokens[j];
       return !(
         next === undefined ||
         next.kind === "newline" ||
-        next.kind === "comment" ||
-        next.text === "}"
+        isPunctuation(next, "}")
       );
     }),
   );
 
+/** Removes the blanks of the tokenizer at the end of each line. */
 const trimLineEnds = (text: string): string =>
   text
     .split("\n")
-    .map((line) => line.replace(/[ \t]+$/, ""))
+    .map((line) => line.replace(/[ \t\v\f\u00a0\ufeff]+$/, ""))
     .join("\n");
 
 // -------------------------------------------------------------------------------------
@@ -146,6 +153,12 @@ interface GroupNode {
   readonly items: ReadonlyArray<Item>;
   /** A `{ }` written with a line break after `{`: Prettier keeps it broken. */
   readonly expanded: boolean;
+  /**
+   * A `{ }` that keeps the commas between its items when it breaks: a
+   * destructuring pattern, an object literal or an enum body. An object type
+   * or a body of members loses its separators.
+   */
+  readonly commas: boolean;
 }
 
 const closing: Readonly<Record<string, string>> = {
@@ -240,7 +253,14 @@ const parseNodes = (
       if (isClose(t)) {
         if (t.text !== closing[open]) return O.none;
         items.push({ nodes: current, separator: O.none });
-        return O.some({ _tag: "Group", open, close: t.text, items, expanded });
+        return O.some({
+          _tag: "Group",
+          open,
+          close: t.text,
+          items,
+          expanded,
+          commas: false,
+        });
       }
       if (isSeparator(t)) {
         items.push({ nodes: current, separator: O.some(t.text) });
@@ -340,12 +360,17 @@ const unwrapReturnType = (nodes: Array<Node>): Array<Node> => {
   return nodes;
 };
 
+/** An empty item of an array pattern with a comma after it: `[, b]` skips an element. */
+const isHole = (group: GroupNode, item: Item): boolean =>
+  group.open === "[" && item.nodes.length === 0 && O.isSome(item.separator);
+
 const normalizeGroup = (group: GroupNode): GroupNode => ({
   ...group,
   items: pipe(
     group.items,
     RA.map((item) => ({ ...item, nodes: normalizeRun(item.nodes) })),
-    RA.filter((item) => item.nodes.length > 0),
+    // Other empty items follow a trailing comma or fill an empty group.
+    RA.filter((item) => item.nodes.length > 0 || isHole(group, item)),
   ),
 });
 
@@ -354,10 +379,162 @@ const isTopLevelSemicolon = (n: Node | undefined): boolean =>
 
 const normalize = (nodes: ReadonlyArray<Node>): ReadonlyArray<Node> => {
   const run = normalizeRun(nodes);
-  return isTopLevelSemicolon(run[run.length - 1])
-    ? normalizeRun(run.slice(0, -1))
-    : run;
+  return markRun(
+    isTopLevelSemicolon(run[run.length - 1])
+      ? normalizeRun(run.slice(0, -1))
+      : run,
+    () => false,
+  );
 };
+
+// -------------------------------------------------------------------------------------
+// lists: `{ }` that keep their commas
+// -------------------------------------------------------------------------------------
+
+/** The index of the last node before `k` that is not blank, or -1. */
+const before = (run: ReadonlyArray<Node>, k: number): number => {
+  let j = k - 1;
+  while (j >= 0 && isBlank(run[j])) j -= 1;
+  return j;
+};
+
+/** The index of the first node after `k` that is not blank, or -1. */
+const after = (run: ReadonlyArray<Node>, k: number): number => {
+  let j = k + 1;
+  while (j < run.length && isBlank(run[j])) j += 1;
+  return j < run.length ? j : -1;
+};
+
+/**
+ * Keywords that a parenthesized type can follow. After any other keyword, as
+ * after a name, `(` opens parameters: `new (` or `constructor(`.
+ */
+const typeOperators: ReadonlySet<string> = new Set([
+  "as",
+  "asserts",
+  "extends",
+  "in",
+  "infer",
+  "is",
+  "keyof",
+  "readonly",
+  "satisfies",
+  "typeof",
+  "unique",
+]);
+
+/** The name of a function, a method or a constructor, or its type parameters. */
+const isName = (n: Node | undefined): boolean => {
+  if (n === undefined) return false;
+  if (n._tag === "Group") return n.open === "<" || n.open === "[";
+  const { kind, text } = n.token;
+  return (
+    kind === "identifier" ||
+    kind === "string" ||
+    kind === "number" ||
+    (kind === "keyword" && !typeOperators.has(text))
+  );
+};
+
+/**
+ * Whether the `( )` at `k` holds parameters and not a parenthesized type. This
+ * matters only for a lone pattern without a type. `({ a, b }) => C` holds
+ * parameters, but `A extends B ? ({ a, b }) : C` holds a type.
+ */
+const holdsParameters = (
+  run: ReadonlyArray<Node>,
+  k: number,
+  group: GroupNode,
+): boolean => {
+  const previous = run[before(run, k)];
+  const next = run[after(run, k)];
+  // `m?(`: the `?` of an optional method. A conditional type has `extends` before its `?`.
+  const optional =
+    isText("?")(previous) && !run.slice(0, k).some(isText("extends"));
+  return (
+    group.items.length > 1 ||
+    isText("=>")(next) ||
+    isName(previous) ||
+    optional ||
+    // A call signature: `({ a, b }): C`.
+    (previous === undefined && isText(":")(next))
+  );
+};
+
+/**
+ * Marks one item of a `( )`. A destructuring pattern starts a parameter, or
+ * follows the `...` of a rest parameter. A default value follows `=`. The
+ * rest of the item is a type.
+ */
+const markParameter = (
+  nodes: ReadonlyArray<Node>,
+  parameters: boolean,
+): ReadonlyArray<Node> => {
+  const first = after(nodes, -1);
+  const head = isText("...")(nodes[first]) ? after(nodes, first) : first;
+  const node = nodes[head];
+  const next = nodes[after(nodes, head)];
+  const pattern =
+    node?._tag === "Group" &&
+    (node.open === "{" || node.open === "[") &&
+    (next === undefined
+      ? parameters || head !== first
+      : [":", "?", "="].some((text) => isText(text)(next)));
+  const equals = nodes.findIndex(isText("="));
+  return markRun(
+    nodes,
+    (k) => (pattern && k === head) || (equals >= 0 && k > equals),
+  );
+};
+
+/**
+ * `enum E {`: the members of an enum are values, with commas between them.
+ * The name is any text without punctuation, as the tokenizer splits some names.
+ */
+const isEnumBody = (run: ReadonlyArray<Node>, k: number): boolean => {
+  for (let j = k - 1; j >= 0; j -= 1) {
+    const node = run[j];
+    if (isText("enum")(node)) return true;
+    if (node?._tag !== "Text" || node.token.kind === "punctuation")
+      return false;
+  }
+  return false;
+};
+
+const markItems = (
+  group: GroupNode,
+  commas: boolean,
+  mark: (nodes: ReadonlyArray<Node>) => ReadonlyArray<Node>,
+): GroupNode => ({
+  ...group,
+  commas,
+  items: group.items.map((item) => ({ ...item, nodes: mark(item.nodes) })),
+});
+
+/**
+ * Marks the `{ }` of a run that keep their commas. `value` tells which nodes
+ * are a pattern or an expression, not a type. In these, every `{ }` is a
+ * pattern or an object literal, and only type arguments hold types again.
+ */
+const markRun = (
+  run: ReadonlyArray<Node>,
+  value: (k: number) => boolean,
+): ReadonlyArray<Node> =>
+  run.map((node, k) => {
+    if (node._tag === "Text") return node;
+    if (value(k))
+      return markItems(node, node.open === "{", (nodes) =>
+        markRun(nodes, () => node.open !== "<"),
+      );
+    if (node.open === "(") {
+      const parameters = holdsParameters(run, k, node);
+      return markItems(node, false, (nodes) =>
+        markParameter(nodes, parameters),
+      );
+    }
+    const members = node.open === "{" && isEnumBody(run, k);
+    return markItems(node, members, (nodes) => markRun(nodes, () => members));
+  });
 
 // -------------------------------------------------------------------------------------
 // printing
@@ -376,10 +553,14 @@ const flatNode = (node: Node): string => {
   const pad = node.open === "{" ? " " : "";
   const body = node.items
     .map((item, k) => {
-      if (k === node.items.length - 1) return flat(item.nodes);
+      // A hole at the end keeps the comma that makes it: `[a, ,]`.
+      if (k === node.items.length - 1)
+        return isHole(node, item) ? "," : flat(item.nodes);
       const separator = pipe(
         item.separator,
-        O.getOrElse((): string => (node.open === "{" ? ";" : ",")),
+        O.getOrElse((): string =>
+          node.open === "{" && !node.commas ? ";" : ",",
+        ),
       );
       return `${flat(item.nodes)}${separator} `;
     })
@@ -458,8 +639,8 @@ const pickGroup = (nodes: ReadonlyArray<Node>): O.Option<number> => {
 
 const isText =
   (text: string) =>
-  (n: Node): boolean =>
-    n._tag === "Text" && n.token.text === text;
+  (n: Node | undefined): boolean =>
+    n?._tag === "Text" && n.token.text === text;
 
 /**
  * A union at this level: `A | B`, but not `() => A | B` (a function that
@@ -649,7 +830,13 @@ const breakGroup =
     const inner = indent + 2;
     const pad = " ".repeat(inner);
     const lines = items.map((item, k) => {
-      const comma = group.open !== "{" && k < items.length - 1 ? "," : "";
+      // An object type or a body of members drops its separators. A hole at
+      // the end of an array pattern keeps its comma.
+      const comma =
+        (group.open !== "{" || group.commas) &&
+        (k < items.length - 1 || isHole(group, item))
+          ? ","
+          : "";
       return (
         pad +
         layout(item.nodes, inner, inner, width, false, comma.length) +
@@ -684,8 +871,10 @@ export const formatSignature = (
 };
 
 const format = (options: FormatOptions, signature: string): string => {
+  // CRLF and CR line ends become LF. In a string or template literal, the
+  // value stays the same.
   const tokens = requoteTokens(
-    pipe(tokenize(signature.trim()), I.toArray),
+    pipe(tokenize(signature.replace(/\r\n?/g, "\n").trim()), I.toArray),
     options,
   );
   const keepLayout = () =>

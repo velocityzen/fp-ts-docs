@@ -108,7 +108,7 @@ fp-ts-docs reads its configuration from `fp-ts-docs.json` in the project directo
 | `runExamples`             | `true`                                                             | New. When `false`, fp-ts-docs does not type-check or run the examples.                 |
 | `exampleTimeout`          | `30000`                                                            | New. The time in milliseconds that one example can run.                                |
 | `tsconfig`                | `"tsconfig.json"`                                                  | New. The tsconfig to start from.                                                       |
-| `sourceUrl`               | the GitHub or GitLab repository in `package.json`, at `blob/HEAD/` | New. The base URL of the "source" links. When `false`, the pages have no source links. |
+| `sourceUrl`               | the GitHub or GitLab repository in `package.json`, at `blob/HEAD/` | New. The base URL of the "source" links. When `false` or `""`, pages lack these links. |
 | `printWidth`              | `120`                                                              | New. The width at which signatures break. The minimum is 40.                           |
 | `singleQuote`             | `true`                                                             | New. The quote style for string literals in signatures.                                |
 

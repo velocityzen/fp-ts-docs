@@ -8,7 +8,7 @@ import { markdownToHtml } from "../../src/markup.ts";
 import { formatSignature, requote } from "../../src/signature.ts";
 import { slugger } from "../../src/slug.ts";
 import { tokens } from "../../src/tokens.ts";
-import { stripImportTypes } from "../../src/typescript.ts";
+import { stripImportTypes, ts } from "../../src/typescript.ts";
 import { anyText, soup } from "../properties/support.ts";
 
 /** Longest input, in characters. Linear work on it takes well under a millisecond per kilobyte. */
@@ -45,6 +45,7 @@ const fuzz = (name: string, f: (input: string) => unknown) => {
       const start = performance.now();
       f(input);
       const elapsed = performance.now() - start;
+      tc.note(`${JSON.stringify(input.slice(0, 40))}…`);
       // Time per character, so the search favors inputs that scale badly.
       tc.target(
         (elapsed * 1000) / Math.max(1, input.length),
@@ -99,6 +100,51 @@ fuzz("parseComment, unwrapped", (input) => parseComment(input));
 fuzz("unwrap", (input) => unwrap(input));
 fuzz("requote", (input) => requote(input, true));
 fuzz("slug", (input) => slugger().slug(input));
-fuzz("rewriteImports", (input) => rewriteImports("fuzz", "../src")(input));
-fuzz("addAssertImport", (input) => addAssertImport(input));
+/** The time that `f` takes, in milliseconds. */
+const time = (f: () => unknown): number => {
+  const start = performance.now();
+  f();
+  return performance.now() - start;
+};
+
+/**
+ * Runs `f`, which parses its input with TypeScript, on adversarial input. The
+ * TypeScript parser takes quadratic time on some text, such as `a<a<a<`. The
+ * type-check of each example parses the example again in any case. So the
+ * budget applies to the work beyond the parse: `f` can take one and a half
+ * times the time of one parse of the same text, and the budget on top.
+ */
+const fuzzParsed = (name: string, f: (input: string) => unknown) => {
+  test(`${name}: any input, in time beyond the TypeScript parser`, () => {
+    hegel.test((tc) => {
+      const input = adversarial(tc);
+      const parse = time(() => {
+        try {
+          ts.createSourceFile("x.ts", input, ts.ScriptTarget.Latest, true);
+        } catch {
+          // Too deep for the parser's stack: `f` returns the input unchanged.
+        }
+      });
+      const elapsed = time(() => f(input));
+      tc.note(
+        `${JSON.stringify(input.slice(0, 40))}…: parse ${parse.toFixed(1)} ms, ${name} ${elapsed.toFixed(1)} ms`,
+      );
+      const beyond = elapsed - 1.5 * parse;
+      tc.target(
+        (beyond * 1000) / Math.max(1, input.length),
+        "microseconds per character",
+      );
+      tc.target(beyond, "milliseconds");
+      expect(
+        beyond,
+        `${input.length} characters took ${beyond.toFixed(1)} ms beyond the parser`,
+      ).toBeLessThan(BUDGET_MS);
+    });
+  });
+};
+
+fuzzParsed("rewriteImports", (input) =>
+  rewriteImports("fuzz", "../src")(input),
+);
+fuzzParsed("addAssertImport", (input) => addAssertImport(input));
 fuzz("stripImportTypes", (input) => stripImportTypes(input));

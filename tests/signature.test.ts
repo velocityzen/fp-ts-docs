@@ -157,6 +157,142 @@ describe("formatSignature", () => {
     );
   });
 
+  test("keeps a semicolon that more code follows on its line, after a comment", () => {
+    expect(format("export type A = { a: string; /* note */ b: number }")).toBe(
+      "export type A = { a: string; /* note */ b: number }",
+    );
+    expect(
+      format(
+        "export interface A {\n  a: string; // note\n  b: number; /* note */\n}",
+      ),
+    ).toBe(
+      "export interface A {\n  a: string // note\n  b: number /* note */\n}",
+    );
+  });
+
+  test("gives LF line ends without blanks before them, for CRLF line ends too", () => {
+    expect(
+      format("export interface A {\r\n  /** doc */  \r\n  a: string;\r\n}"),
+    ).toBe("export interface A {\n  /** doc */\n  a: string\n}");
+  });
+
+  test("keeps the commas of a destructuring pattern that breaks", () => {
+    const narrow = formatSignature({ printWidth: 40, singleQuote: true });
+    expect(
+      narrow(
+        "export declare const g: ({ aaaaaaaaaa, bbbbbbbbbbbb, cccccccccc }: Opts) => void",
+      ),
+    ).toBe(
+      [
+        "export declare const g: (",
+        "  {",
+        "    aaaaaaaaaa,",
+        "    bbbbbbbbbbbb,",
+        "    cccccccccc",
+        "  }: Opts",
+        ") => void",
+      ].join("\n"),
+    );
+    expect(
+      narrow(
+        "export declare const g: ({ aaaaaaaaaa: { bbbbbbbbbbbb, cccccccccc }, d }: Opts) => void",
+      ),
+    ).toBe(
+      [
+        "export declare const g: (",
+        "  {",
+        "    aaaaaaaaaa: {",
+        "      bbbbbbbbbbbb,",
+        "      cccccccccc",
+        "    },",
+        "    d",
+        "  }: Opts",
+        ") => void",
+      ].join("\n"),
+    );
+  });
+
+  test("keeps the commas of a pattern without a type, and of an object literal", () => {
+    expect(
+      formatSignature({ printWidth: 30, singleQuote: true })(
+        "static m({ aaaaaaaaaa, bbbbbbbbbbbb }): void",
+      ),
+    ).toBe("static m({\n  aaaaaaaaaa,\n  bbbbbbbbbbbb\n}): void");
+    expect(
+      formatSignature({ printWidth: 40, singleQuote: true })(
+        "export declare function f(options = { aaaaaaaaaa: 1, bbbbbbbbbbbb: 2 }): void",
+      ),
+    ).toBe(
+      [
+        "export declare function f(",
+        "  options = {",
+        "    aaaaaaaaaa: 1,",
+        "    bbbbbbbbbbbb: 2",
+        "  }",
+        "): void",
+      ].join("\n"),
+    );
+  });
+
+  test("keeps the holes of an array pattern", () => {
+    expect(
+      format("export declare const g: ([, a, , b, ,]: Opts) => void"),
+    ).toBe("export declare const g: ([, a, , b, ,]: Opts) => void");
+    expect(
+      formatSignature({ printWidth: 40, singleQuote: true })(
+        "export declare const g: ([, aaaaaaaaaa, , bbbbbbbbbbbb, ,]: Opts) => void",
+      ),
+    ).toBe(
+      [
+        "export declare const g: (",
+        "  [",
+        "    ,",
+        "    aaaaaaaaaa,",
+        "    ,",
+        "    bbbbbbbbbbbb,",
+        "    ,",
+        "  ]: Opts",
+        ") => void",
+      ].join("\n"),
+    );
+  });
+
+  test("keeps the commas of an enum body that breaks", () => {
+    expect(format("export declare enum E {\n  A = 1,\n  B = 2\n}")).toBe(
+      "export declare enum E {\n  A = 1,\n  B = 2\n}",
+    );
+  });
+
+  test("an object type that breaks loses its separators, commas too", () => {
+    const narrow = formatSignature({ printWidth: 40, singleQuote: true });
+    expect(
+      narrow(
+        "export declare const f: (o: { aaaaaaaaaa: string, bbbbbbbbbbbb: number }) => void",
+      ),
+    ).toBe(
+      [
+        "export declare const f: (",
+        "  o: {",
+        "    aaaaaaaaaa: string",
+        "    bbbbbbbbbbbb: number",
+        "  }",
+        ") => void",
+      ].join("\n"),
+    );
+    expect(
+      narrow(
+        "export type A<B> = B extends string ? ({ aaaaaaaaaa: string, bbbbbbbbbbbb: number }) : B",
+      ),
+    ).toBe(
+      [
+        "export type A<B> = B extends string ? ({",
+        "  aaaaaaaaaa: string",
+        "  bbbbbbbbbbbb: number",
+        "}) : B",
+      ].join("\n"),
+    );
+  });
+
   test("respects the print width", () => {
     const narrow = formatSignature({ printWidth: 40, singleQuote: true });
     for (const line of narrow(
@@ -164,6 +300,22 @@ describe("formatSignature", () => {
     ).split("\n")) {
       expect(line.length).toBeLessThanOrEqual(40);
     }
+  });
+
+  test("a lone object type argument hugs its `<`, as in Prettier, even when the line stays too long", () => {
+    // The name alone is wider than the line, so breaking `<` cannot help.
+    const narrow = formatSignature({ printWidth: 80, singleQuote: true });
+    expect(
+      narrow(
+        "export declare const A: an_identifier_that_is_much_longer_than_any_reasonable_name_would_ever_be<{ [K in A]: A }>",
+      ),
+    ).toBe(
+      [
+        "export declare const A: an_identifier_that_is_much_longer_than_any_reasonable_name_would_ever_be<{",
+        "  [K in A]: A",
+        "}>",
+      ].join("\n"),
+    );
   });
 
   test("only the line before a bracket leaves room for it, so a group broken earlier settles", () => {

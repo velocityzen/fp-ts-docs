@@ -5,6 +5,7 @@ import { describe, expect, test } from "vitest";
 import {
   File,
   type FileSystem,
+  isExcluded,
   nodeFileSystem,
   writeAll,
 } from "../src/file-system.ts";
@@ -47,4 +48,9 @@ describe("writeAll", () => {
     );
     expect(written).toEqual(["a.txt"]);
   });
+});
+
+test("isExcluded ignores every leading ./ segment", () => {
+  expect(isExcluded(["src/x.ts"])("././src/x.ts")).toBe(true);
+  expect(isExcluded(["././src/**"])("src/x.ts")).toBe(true);
 });

@@ -6,6 +6,7 @@ import * as O from "fp-ts/lib/Option.js";
 import { describe, expect, onTestFinished, test } from "vitest";
 import * as Docs from "../src/docs.ts";
 import * as Examples from "../src/examples.ts";
+import * as M from "../src/model.ts";
 import { sourceFiles } from "../src/typescript.ts";
 import { environment, left, parseFixture, right } from "./support.ts";
 
@@ -43,6 +44,27 @@ describe("rewriteImports", () => {
   });
 });
 
+describe("rewriteImports, in code only", () => {
+  const rewrite = Examples.rewriteImports("my-lib", "../src");
+
+  test("leaves comments and other strings alone", () => {
+    const code = [
+      "// import { a } from 'my-lib'",
+      "const s = \"import 'my-lib/Option'\"",
+      "const t = `from 'my-lib'`",
+    ].join("\n");
+    expect(rewrite(code)).toBe(code);
+  });
+
+  test("rewrites template literals in import() and require()", () => {
+    expect(
+      rewrite(
+        "const m = await import(`my-lib/E`)\nconst r = require(`my-lib`)",
+      ),
+    ).toBe("const m = await import(`../src/E`)\nconst r = require(`../src`)");
+  });
+});
+
 describe("addAssertImport", () => {
   test("imports assert, last, when it is used", () => {
     expect(Examples.addAssertImport("assert.ok(1)")).toBe(
@@ -57,10 +79,54 @@ describe("addAssertImport", () => {
       "import { strict as assert } from 'node:assert'\nassert.ok(1)",
       "const assert = (b: boolean) => b\nassert(true)",
       "const asserted = 1",
+      "function assert(c: unknown): asserts c {}\nassert(true)",
+      "class assert { static ok(c: unknown) {} }\nassert.ok(1)",
+      "const { assert } = await import('chai')\nassert(true)",
+      "x.assert(1)\n// assert(x)\nconst s = 'assert(x)'",
+      "function f(assert: (c: boolean) => void) { assert(true) }",
     ]) {
       expect(Examples.addAssertImport(code)).toBe(code);
     }
   });
+
+  test("when the example reads assert without a call", () => {
+    for (const code of ["[true].forEach(assert)", "const o = { assert }"]) {
+      expect(Examples.addAssertImport(code)).toBe(
+        `${code}\nimport assert from "node:assert";`,
+      );
+    }
+  });
+});
+
+test("a value and a type of the same name share one count, so labels stay unique", () => {
+  const declaration = (examples: ReadonlyArray<string>) =>
+    M.Documentable("URI", O.none, O.none, false, examples, O.none);
+  const module = M.Module(
+    M.Documentable("Option.ts", O.none, O.none, false, [], O.none),
+    ["Option.ts"],
+    "src/Option.ts",
+    [],
+    [],
+    [],
+    [M.TypeAlias(declaration(["type example"]), "export type URI = 'Option'")],
+    [
+      M.Constant(
+        declaration(["value example"]),
+        "export declare const URI = 'Option'",
+      ),
+    ],
+    [],
+  );
+  expect(Examples.examples([module]).map(Examples.label)).toEqual([
+    "src/Option.ts#URI example 1",
+    "src/Option.ts#URI example 2",
+  ]);
+});
+
+test("a var in a block declares assert for the whole example", () => {
+  const code =
+    "if (true) { var assert = require('node:assert') }\nassert.ok(1)";
+  expect(Examples.addAssertImport(code)).toBe(code);
 });
 
 test("examples come from modules, declarations and class members", () => {

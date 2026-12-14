@@ -65,7 +65,7 @@ export interface Stage<A> extends RTE.ReaderTaskEither<
 export interface Options {
   /** The path of the configuration file, absolute or relative to `cwd`. The default is `fp-ts-docs.json`, or `docs-ts.json` when `fp-ts-docs.json` does not exist. */
   readonly config?: string;
-  /** Keys that win over the keys of the configuration file. The command line puts its command-line options here. */
+  /** Keys that win over the keys of the configuration file. A key set to `undefined` keeps the value of the file. The command line puts its command-line options here. */
   readonly overrides?: Config.ConfigFile;
 }
 
@@ -198,11 +198,14 @@ export const readConfig = (options: Options = {}): Program<Config.Config> =>
       "file",
       pipe(findConfigFile(options.config), RTE.chain(readConfigFile)),
     ),
+    // The overrides go over the resolved file, so that an override set to
+    // `undefined` keeps the value of the file.
     RTE.map(({ pkg, file }) =>
-      Config.resolve(Config.getDefaultConfig(pkg), {
-        ...file,
-        ...(options.overrides ?? {}),
-      }),
+      pipe(
+        Config.getDefaultConfig(pkg),
+        (defaults) => Config.resolve(defaults, file),
+        (config) => Config.resolve(config, options.overrides ?? {}),
+      ),
     ),
   );
 

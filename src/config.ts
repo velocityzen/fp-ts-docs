@@ -68,28 +68,6 @@ const OutputDecoder: D.Decoder<unknown, Output> = D.literal(
   "json",
 );
 
-const knownKeys = [
-  "projectName",
-  "projectHomepage",
-  "srcDir",
-  "outDir",
-  "theme",
-  "enableSearch",
-  "enforceDescriptions",
-  "enforceExamples",
-  "enforceVersion",
-  "exclude",
-  "parseCompilerOptions",
-  "examplesCompilerOptions",
-  "outputs",
-  "runExamples",
-  "exampleTimeout",
-  "tsconfig",
-  "sourceUrl",
-  "printWidth",
-  "singleQuote",
-] as const;
-
 /**
  * The longest delay that a Node timer accepts, and so the longest
  * `exampleTimeout`: 2³¹ - 1 ms, about 24.8 days.
@@ -99,7 +77,9 @@ const knownKeys = [
  */
 export const MAX_TIMEOUT = 2_147_483_647;
 
-const ConfigDecoder = D.partial({
+// One decoder for each key of `Config`: `satisfies` makes sure that no key is
+// missing and that no key is extra.
+const properties = {
   projectName: D.string,
   projectHomepage: D.string,
   srcDir: D.string,
@@ -133,7 +113,12 @@ const ConfigDecoder = D.partial({
     ),
   ),
   singleQuote: D.boolean,
-});
+} satisfies Record<keyof Config, D.Decoder<unknown, unknown>>;
+
+const ConfigDecoder = D.partial(properties);
+
+/** The keys of the configuration file, which are the keys of `Config`. */
+const knownKeys: ReadonlySet<string> = new Set(Object.keys(properties));
 
 /**
  * The keys that a `docs-ts.json` file can hold.
@@ -155,7 +140,10 @@ export const decode = (input: unknown): E.Either<string, ConfigFile> =>
   pipe(ConfigDecoder.decode(input), E.mapLeft(D.draw));
 
 /**
- * The keys of a configuration object that fp-ts-docs does not use.
+ * The own keys of a configuration object that fp-ts-docs does not use. No key
+ * of `Config` is in the list. A key such as `__proto__` or `constructor` is
+ * unknown. An array, `null` or any other value that is not an object has no
+ * unknown keys.
  *
  * @category utils
  * @since 0.1.0
@@ -164,7 +152,7 @@ export const unknownKeys = (input: unknown): ReadonlyArray<string> =>
   typeof input === "object" && input !== null && !Array.isArray(input)
     ? pipe(
         Object.keys(input),
-        RA.filter((key) => !(knownKeys as ReadonlyArray<string>).includes(key)),
+        RA.filter((key) => !knownKeys.has(key)),
       )
     : [];
 
@@ -215,63 +203,182 @@ export const decodePackageJson = (
     E.mapLeft((e) => `Unable to decode package.json:\n${D.draw(e)}`),
   );
 
+/** A repository on a web host. */
+interface Repository {
+  /** The host name in lower case, without a user or a port. */
+  readonly host: string;
+  /** The segments of the path: none is empty, `.` or `..`, and the last has no `.git`. */
+  readonly path: ReadonlyArray<string>;
+}
+
+const SHORTHAND_HOSTS = {
+  github: "github.com",
+  gitlab: "gitlab.com",
+  bitbucket: "bitbucket.org",
+} as const;
+
+/** `user/repo`, with `github:`, `gitlab:` or `bitbucket:` before it or not. */
+const SHORTHAND = /^(?:(github|gitlab|bitbucket):)?([\w.-]+(?:\/[\w.-]+)+)$/;
+
+/** The start of a URL: `git+https://`, `https://`, `git://`, `ssh://` and the others. */
+const URL_SCHEME = /^(?:git\+)?(?:https?|git|ssh):\/\//i;
+
+/** The scp form of git: `user@host:path`. */
+const SCP = /^[^@/:]+@(\[[^\]]*\]|[^@/:]+):(.*)$/;
+
+/** A host, then a colon and a port or the start of the path. */
+const HOST_AND_PORT = /^(\[[^\]]*\]|[^:]*)(?::(.*))?$/;
+
+/** A host name, or an IPv6 address in brackets. */
+const HOST = /^(?:\[[\da-f:.]+\]|[^/@:?#[\]]+)$/i;
+
+/** The text before the first `separator`, or all of the text. */
+const before = (text: string, separator: string): string => {
+  const index = text.indexOf(separator);
+  return index === -1 ? text : text.slice(0, index);
+};
+
+/** A segment that a browser reads as `.` or `..`, also when it is percent-encoded. */
+const isDotSegment = (segment: string): boolean =>
+  /^(?:\.|%2e){1,2}$/i.test(segment);
+
+/**
+ * A repository from a host and a path. It removes the query, empty segments
+ * and the `.git` at the end. A path with a `.` or `..` segment gives `None`.
+ */
+const repository = (host: string, path: string): O.Option<Repository> =>
+  pipe(
+    before(path, "?").split("/"),
+    RA.filter((segment) => segment !== ""),
+    RA.matchRight(
+      (): O.Option<ReadonlyArray<string>> => O.none,
+      (init, last) => O.some(RA.append(last.replace(/\.git$/, ""))(init)),
+    ),
+    O.filter(
+      (segments) =>
+        HOST.test(host) &&
+        segments.every((segment) => segment !== "" && !isDotSegment(segment)),
+    ),
+    O.map((segments) => ({ host: host.toLowerCase(), path: segments })),
+  );
+
+const parseAddress = (address: string): O.Option<Repository> => {
+  // A `#committish` names a commit of the repository.
+  const raw = before(address, "#").trim();
+  if (/[\s\\\p{Cc}]/u.test(raw)) return O.none;
+  const scheme = URL_SCHEME.exec(raw);
+  if (scheme !== null) {
+    const rest = raw.slice(scheme[0].length);
+    const authority = before(rest, "/");
+    const path = rest.slice(authority.length);
+    const [, host = "", afterColon] =
+      HOST_AND_PORT.exec(authority.slice(authority.lastIndexOf("@") + 1)) ?? [];
+    // Digits after the colon are a port. npm wrote the path after the colon,
+    // as in `git+ssh://git@github.com:user/repo.git`.
+    return afterColon === undefined || /^\d*$/.test(afterColon)
+      ? repository(host, path)
+      : repository(host, `${afterColon}${path}`);
+  }
+  const scp = SCP.exec(raw);
+  if (scp !== null) return repository(scp[1] ?? "", scp[2] ?? "");
+  return pipe(
+    O.fromNullable(SHORTHAND.exec(raw)),
+    O.chain(([, prefix = "github", path = ""]) => {
+      const host = SHORTHAND_HOSTS[prefix as keyof typeof SHORTHAND_HOSTS];
+      // GitLab has subgroups. GitHub and Bitbucket have a user and a name.
+      return host === "gitlab.com" || path.split("/").length === 2
+        ? repository(host, path)
+        : O.none;
+    }),
+  );
+};
+
+const parseRepository = (
+  repository: PackageJson["repository"],
+): O.Option<Repository> =>
+  pipe(
+    O.fromNullable(repository),
+    O.map((r) => (typeof r === "string" ? r : r.url)),
+    O.chain(parseAddress),
+  );
+
+const webAddress = (r: Repository): string =>
+  `https://${r.host}/${r.path.join("/")}`;
+
 /**
  * The web address of a git repository, from the forms that `package.json`
- * allows: `github:user/repo`, `user/repo`, `git+https://…`,
- * `git@host:user/repo.git`.
+ * allows: `github:user/repo`, `gitlab:group/subgroup/repo`,
+ * `bitbucket:user/repo`, `user/repo`, `git+https://…`, `ssh://git@host:port/…`
+ * and `git@host:user/repo.git`. The address has no user, port, query,
+ * `#committish` or `.git`. The host is in lower case. A relative path, a path
+ * with a `.` or `..` segment, or a blank or a backslash in the address gives
+ * `None`.
  *
  * @category utils
  * @since 0.1.0
  */
 export const repositoryUrl = (
   repository: PackageJson["repository"],
-): O.Option<string> => {
-  if (repository === undefined) return O.none;
-  const raw = (
-    typeof repository === "string" ? repository : repository.url
-  ).trim();
-  const shorthand =
-    /^(?:(github|gitlab|bitbucket):)?([\w.-]+)\/([\w.-]+?)(?:\.git)?$/.exec(
-      raw,
-    );
-  if (shorthand !== null) {
-    const host = {
-      github: "github.com",
-      gitlab: "gitlab.com",
-      bitbucket: "bitbucket.org",
-    }[(shorthand[1] ?? "github") as "github" | "gitlab" | "bitbucket"];
-    return O.some(`https://${host}/${shorthand[2]}/${shorthand[3]}`);
-  }
-  const ssh =
-    /^(?:git\+)?(?:ssh:\/\/)?git@([^:/]+)[:/](.+?)(?:\.git)?\/?$/.exec(raw);
-  if (ssh !== null) return O.some(`https://${ssh[1]}/${ssh[2]}`);
-  const web =
-    /^(?:git\+)?(?:https?|git):\/\/(?:[^@/]+@)?([^/]+)\/(.+?)(?:\.git)?\/?$/.exec(
-      raw,
-    );
-  if (web !== null) return O.some(`https://${web[1]}/${web[2]}`);
-  return O.none;
-};
+): O.Option<string> => pipe(parseRepository(repository), O.map(webAddress));
+
+/** Where a host keeps the files of the default branch, under a repository. */
+const blobPath = (host: string): O.Option<string> =>
+  host === "github.com"
+    ? O.some("/blob/HEAD/")
+    : host === "gitlab.com"
+      ? O.some("/-/blob/HEAD/")
+      : O.none;
+
+/**
+ * The segments of a directory in the repository, without empty and `.`
+ * segments. A `..` segment removes the segment before it. A directory outside
+ * the repository gives `None`.
+ */
+const directorySegments = (
+  directory: string,
+): O.Option<ReadonlyArray<string>> =>
+  pipe(
+    directory.split("/"),
+    RA.reduce(O.some<ReadonlyArray<string>>([]), (resolved, segment) =>
+      pipe(
+        resolved,
+        O.chain((segments) =>
+          segment === "" || segment === "."
+            ? O.some(segments)
+            : segment === ".."
+              ? RA.init(segments)
+              : O.some(RA.append(segment)(segments)),
+        ),
+      ),
+    ),
+  );
 
 /**
  * Where the "view source" links point: the default branch of the repository,
- * on GitHub or GitLab.
+ * on GitHub or GitLab. The host decides, in any letter case. Then comes
+ * `repository.directory`, without empty or `.` segments. A directory outside
+ * the repository gives `None`.
  *
  * @category utils
  * @since 0.1.0
  */
 export const defaultSourceUrl = (pkg: PackageJson): O.Option<string> =>
   pipe(
-    repositoryUrl(pkg.repository),
-    O.filter((url) => /^https:\/\/(github\.com|gitlab\.com)\//.test(url)),
-    O.map((url) => {
-      const directory =
-        typeof pkg.repository === "object" &&
-        pkg.repository.directory !== undefined
-          ? `${pkg.repository.directory.replace(/^\/+|\/+$/g, "")}/`
-          : "";
-      return `${url}${url.includes("gitlab.com") ? "/-" : ""}/blob/HEAD/${directory}`;
-    }),
+    O.Do,
+    O.apS("repository", parseRepository(pkg.repository)),
+    O.bind("blob", ({ repository }) => blobPath(repository.host)),
+    O.apS(
+      "directory",
+      directorySegments(
+        typeof pkg.repository === "object"
+          ? (pkg.repository.directory ?? "")
+          : "",
+      ),
+    ),
+    O.map(
+      ({ repository, blob, directory }) =>
+        `${webAddress(repository)}${blob}${directory.map((segment) => `${segment}/`).join("")}`,
+    ),
   );
 
 // -------------------------------------------------------------------------------------
@@ -307,25 +414,35 @@ export const getDefaultConfig = (pkg: PackageJson): Config => ({
   singleQuote: true,
 });
 
+/** The object without the keys whose value is `undefined`. */
+const definedKeys = <A extends object>(a: A): Partial<A> =>
+  Object.fromEntries(
+    Object.entries(a).filter(([, value]) => value !== undefined),
+  ) as Partial<A>;
+
 /**
- * Applies a configuration file over the defaults.
+ * Applies a configuration file over the defaults, or command-line options over
+ * a configuration. A key set to `undefined` is the same as a missing key. A
+ * `sourceUrl` of `false`, or of empty or blank text, hides the source links.
+ * Any other `sourceUrl` ends with a slash.
  *
  * @category constructors
  * @since 0.1.0
  */
 export const resolve = (defaults: Config, file: ConfigFile): Config => {
-  const { sourceUrl, ...rest } = file;
+  const { sourceUrl, outputs, ...rest } = file;
   return {
     ...defaults,
-    ...rest,
+    ...definedKeys(rest),
     outputs: pipe(
-      file.outputs ?? defaults.outputs,
+      outputs ?? defaults.outputs,
       RA.uniq({ equals: (a, b) => a === b }),
     ),
     sourceUrl:
       sourceUrl === undefined
         ? defaults.sourceUrl
-        : sourceUrl === false
+        : // With blank text, the links start at the root of the site.
+          sourceUrl === false || sourceUrl.trim() === ""
           ? O.none
           : O.some(sourceUrl.endsWith("/") ? sourceUrl : `${sourceUrl}/`),
   };

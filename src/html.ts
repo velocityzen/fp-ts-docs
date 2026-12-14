@@ -97,7 +97,7 @@ const anchors = (module: M.Module): Anchors => {
 };
 
 const pageTitle = (module: M.Module): string =>
-  module.path.join("/").replace(/\.d\.ts$|\.[cm]?tsx?$/, "");
+  module.path.join("/").replace(/\.d\.[cm]?ts$|\.[cm]?tsx?$/, "");
 
 const site = (config: Config, modules: ReadonlyArray<M.Module>): Site => {
   const pages = Outline.navigation(modules).map(({ module }) => ({

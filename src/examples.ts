@@ -62,7 +62,10 @@ export interface Example {
   readonly file: string;
   /** The documented declaration, or `None` for the examples of the module itself. */
   readonly owner: O.Option<string>;
-  /** Position among the owner's examples, from 0. */
+  /**
+   * Position among the examples of the owner's name, from 0. Declarations
+   * with the same name, such as a value and a type, share one count.
+   */
   readonly index: number;
   readonly code: string;
 }
@@ -84,12 +87,26 @@ export const label = (example: Example): string =>
 
 const fromDocumentable =
   (file: string, owner: O.Option<string>) =>
-  (d: M.Documentable): ReadonlyArray<Example> =>
-    d.examples.map((code, index) => ({ file, owner, index, code }));
+  (d: M.Documentable): ReadonlyArray<Omit<Example, "index">> =>
+    d.examples.map((code) => ({ file, owner, code }));
+
+/** Numbers the examples of each name in a file, so that no two labels are the same. */
+const numbered = (
+  all: ReadonlyArray<Omit<Example, "index">>,
+): ReadonlyArray<Example> => {
+  const counts = new Map<string, number>();
+  return all.map((example) => {
+    const key = JSON.stringify([example.file, O.toNullable(example.owner)]);
+    const index = counts.get(key) ?? 0;
+    counts.set(key, index + 1);
+    return { ...example, index };
+  });
+};
 
 /**
- * Every example of the modules: the module's own, then each declaration's,
- * then each class member's.
+ * Every example of the modules: the module's own, then each declaration's.
+ * The examples of a class's members follow those of the class. No two
+ * examples have the same label.
  *
  * @category utils
  * @since 0.1.0
@@ -116,6 +133,7 @@ export const examples = (
         ]),
       ),
     ]),
+    numbered,
   );
 
 // -------------------------------------------------------------------------------------
@@ -126,9 +144,81 @@ const escapeRegExp = (s: string): string =>
   s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
+ * The syntax tree of an example. The TypeScript parser runs out of stack on
+ * code that nests about a thousand brackets deep: then there is no tree.
+ */
+const parseExample = (code: string): O.Option<ts.SourceFile> =>
+  O.tryCatch(() =>
+    ts.createSourceFile(
+      "example.ts",
+      code,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TS,
+    ),
+  );
+
+/**
+ * Visits every node under `root`, parents before children. `visit` gives the
+ * state that the children of a node see. A loop with its own stack, not
+ * recursion, walks the tree, so a deep tree does not run out of stack.
+ */
+const walk = <S>(
+  root: ts.Node,
+  state: S,
+  visit: (node: ts.Node, state: S) => S,
+): void => {
+  const stack: Array<readonly [ts.Node, S]> = [];
+  ts.forEachChild(root, (child) => {
+    stack.push([child, state]);
+  });
+  for (let top = stack.pop(); top !== undefined; top = stack.pop()) {
+    const [node, outer] = top;
+    const inner = visit(node, outer);
+    ts.forEachChild(node, (child) => {
+      stack.push([child, inner]);
+    });
+  }
+};
+
+/** The string literals that name a module: in imports, exports, `import()`, `import("…").T` and `require()`. */
+const moduleSpecifiers = (
+  source: ts.SourceFile,
+): ReadonlyArray<ts.StringLiteralLike> => {
+  const found: Array<ts.StringLiteralLike> = [];
+  const add = (node: ts.Node | undefined): void => {
+    if (node !== undefined && ts.isStringLiteralLike(node)) found.push(node);
+  };
+  walk(source, undefined, (node) => {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
+      add(node.moduleSpecifier);
+    else if (ts.isExternalModuleReference(node)) add(node.expression);
+    else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument))
+      add(node.argument.literal);
+    else if (
+      ts.isCallExpression(node) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) &&
+          node.expression.text === "require"))
+    )
+      add(node.arguments[0]);
+  });
+  return found;
+};
+
+/** Writes text inside a string literal with the given quote. */
+const escapeIn = (quote: string, text: string): string =>
+  text
+    .replace(/\\/g, "\\\\")
+    .replace(quote === "`" ? /`|\$\{/g : new RegExp(quote, "g"), "\\$&");
+
+/**
  * Points imports of the package itself at `target`, the source directory, so
  * examples run against the sources. It rewrites `name`, `name/Module`, and the
- * `name/lib/Module`, `es6`, `dist`, `build` and `src` forms.
+ * `name/lib/Module`, `es6`, `dist`, `build` and `src` forms. Only module names
+ * change: in imports, exports, `import()`, import types and `require()`. Text
+ * in comments and in other strings stays as written. Code that nests too deep
+ * for the TypeScript parser stays as written.
  *
  * @category utils
  * @since 0.1.0
@@ -137,33 +227,165 @@ export const rewriteImports = (
   projectName: string,
   target: string,
 ): ((code: string) => string) => {
-  const pattern = new RegExp(
-    `(\\bfrom\\s*|\\bimport\\s*\\(\\s*|\\bimport\\s+|\\brequire\\s*\\(\\s*)(['"])${escapeRegExp(projectName)}` +
-      `(?:/(?:lib|es6|dist|build|src)(?=/|\\2))?(/[^'"]*)?\\2`,
-    "g",
+  const own = new RegExp(
+    `^${escapeRegExp(projectName)}(?:/(?:lib|es6|dist|build|src)(?=/|$))?(/.*)?$`,
+    "s",
   );
-  return (code) =>
-    code.replace(
-      pattern,
-      (_match, prefix: string, quote: string, rest: string | undefined) =>
-        `${prefix}${quote}${target}${rest ?? ""}${quote}`,
-    );
+  return (code) => {
+    if (projectName === "") return code;
+    const parsed = parseExample(code);
+    if (O.isNone(parsed)) return code;
+    const source = parsed.value;
+    return [...moduleSpecifiers(source)]
+      .sort((a, b) => b.end - a.end)
+      .reduce((text, literal) => {
+        const start = literal.getStart(source);
+        const quote = text.charAt(start);
+        const match = own.exec(literal.text);
+        // An unterminated literal stays as written.
+        if (
+          match === null ||
+          literal.end - start < 2 ||
+          text.charAt(literal.end - 1) !== quote
+        )
+          return text;
+        return `${text.slice(0, start)}${quote}${escapeIn(quote, `${target}${match[1] ?? ""}`)}${quote}${text.slice(literal.end)}`;
+      }, code);
+  };
 };
 
-const usesAssert = /\bassert\s*[.(]/;
-const bindsAssert =
-  /\bimport\s+(?:\*\s*as\s+assert\b|assert\b|\{[^}]*\bassert\b[^}]*\})|\b(?:const|let|var)\s+assert\b/;
+const ASSERT = "assert";
+
+/** Whether a name or a destructuring pattern declares `assert`, at any depth. */
+const declaresAssert = (name: ts.BindingName | undefined): boolean => {
+  const names: Array<ts.BindingName> = name === undefined ? [] : [name];
+  for (let next = names.pop(); next !== undefined; next = names.pop()) {
+    if (ts.isIdentifier(next)) {
+      if (next.text === ASSERT) return true;
+    } else
+      for (const element of next.elements)
+        if (!ts.isOmittedExpression(element)) names.push(element.name);
+  }
+  return false;
+};
+
+/** Whether a statement declares `assert` in the scope that holds it. */
+const statementDeclaresAssert = (statement: ts.Statement): boolean => {
+  if (ts.isImportDeclaration(statement)) {
+    const clause = statement.importClause;
+    const bindings = clause?.namedBindings;
+    return (
+      clause?.name?.text === ASSERT ||
+      (bindings !== undefined &&
+        (ts.isNamespaceImport(bindings)
+          ? bindings.name.text === ASSERT
+          : bindings.elements.some((e) => e.name.text === ASSERT)))
+    );
+  }
+  if (ts.isVariableStatement(statement))
+    return statement.declarationList.declarations.some((d) =>
+      declaresAssert(d.name),
+    );
+  if (
+    ts.isImportEqualsDeclaration(statement) ||
+    ts.isFunctionDeclaration(statement) ||
+    ts.isClassDeclaration(statement) ||
+    ts.isEnumDeclaration(statement) ||
+    ts.isModuleDeclaration(statement)
+  )
+    return (
+      statement.name !== undefined &&
+      ts.isIdentifier(statement.name) &&
+      statement.name.text === ASSERT
+    );
+  return false;
+};
 
 /**
- * Imports `node:assert` when the example uses `assert` but does not bind it.
- * The import goes at the end, because JavaScript hoists imports. So the line
- * numbers in messages match the example as written.
+ * The functions, and the source file, in which a `var` declares `assert`. A
+ * `var` belongs to the whole function or module that holds it, not to its
+ * block.
+ */
+const varScopesOfAssert = (source: ts.SourceFile): ReadonlySet<ts.Node> => {
+  const scopes = new Set<ts.Node>();
+  walk<ts.Node>(source, source, (node, scope) => {
+    if (
+      ts.isVariableDeclarationList(node) &&
+      (node.flags & ts.NodeFlags.BlockScoped) === 0 &&
+      node.declarations.some((d) => declaresAssert(d.name))
+    )
+      scopes.add(scope);
+    return ts.isFunctionLike(node) ? node : scope;
+  });
+  return scopes;
+};
+
+/** Whether a node opens a scope that declares its own `assert`. */
+const hidesAssert = (node: ts.Node, varScopes: ReadonlySet<ts.Node>): boolean =>
+  varScopes.has(node) ||
+  (ts.isFunctionLike(node) &&
+    (node.parameters.some((p) => declaresAssert(p.name)) ||
+      (ts.isFunctionExpression(node) && node.name?.text === ASSERT))) ||
+  ((ts.isBlock(node) ||
+    ts.isModuleBlock(node) ||
+    ts.isCaseClause(node) ||
+    ts.isDefaultClause(node)) &&
+    node.statements.some(statementDeclaresAssert)) ||
+  ((ts.isForStatement(node) ||
+    ts.isForInStatement(node) ||
+    ts.isForOfStatement(node)) &&
+    node.initializer !== undefined &&
+    ts.isVariableDeclarationList(node.initializer) &&
+    node.initializer.declarations.some((d) => declaresAssert(d.name))) ||
+  (ts.isCatchClause(node) && declaresAssert(node.variableDeclaration?.name));
+
+/** Whether an identifier reads a variable, rather than naming a declaration, a property or a label. */
+const readsVariable = (id: ts.Identifier): boolean => {
+  const parent = id.parent;
+  if (ts.isPropertyAccessExpression(parent)) return parent.expression === id;
+  if (ts.isQualifiedName(parent)) return parent.left === id;
+  if (ts.isShorthandPropertyAssignment(parent)) return true;
+  if (ts.isExportSpecifier(parent))
+    return (parent.propertyName ?? parent.name) === id;
+  if (ts.isBindingElement(parent)) return parent.initializer === id;
+  if (
+    ts.isImportSpecifier(parent) ||
+    ts.isLabeledStatement(parent) ||
+    ts.isBreakOrContinueStatement(parent)
+  )
+    return false;
+  return !("name" in parent && parent.name === id);
+};
+
+/** Whether the code reads an `assert` that no scope around the read declares. */
+const readsAssert = (source: ts.SourceFile): boolean => {
+  const varScopes = varScopesOfAssert(source);
+  let reads = false;
+  walk(
+    source,
+    source.statements.some(statementDeclaresAssert) || varScopes.has(source),
+    (node, hidden) => {
+      const inner = hidden || hidesAssert(node, varScopes);
+      if (!inner && ts.isIdentifier(node) && node.text === ASSERT)
+        reads ||= readsVariable(node);
+      return inner;
+    },
+  );
+  return reads;
+};
+
+/**
+ * Imports `node:assert` when the example reads the variable `assert` and does
+ * not declare it. Text in comments, in strings and in property names does not
+ * count. The import goes at the end, because JavaScript hoists imports. So the
+ * line numbers in messages match the example as written. Code that nests too
+ * deep for the TypeScript parser stays as written.
  *
  * @category utils
  * @since 0.1.0
  */
 export const addAssertImport = (code: string): string =>
-  usesAssert.test(code) && !bindsAssert.test(code)
+  pipe(parseExample(code), O.exists(readsAssert))
     ? `${code}\nimport assert from "node:assert";`
     : code;
 
@@ -208,8 +430,8 @@ export interface Prepared {
 
 /**
  * Turns examples into virtual source files next to the project. Imports of the
- * package itself point to `srcDir`. When an example uses `assert` but does not
- * import it, the file imports it.
+ * package itself point to `srcDir`. When an example reads `assert` but does
+ * not declare it, the file imports it.
  *
  * @category utils
  * @since 0.1.0

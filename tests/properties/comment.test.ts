@@ -1,9 +1,14 @@
 import * as hegel from "@hegeldev/hegel";
 import * as gs from "@hegeldev/hegel/generators";
 import * as O from "fp-ts/lib/Option.js";
+import { pipe } from "fp-ts/lib/function.js";
 import { expect, test } from "vitest";
 import {
   type Comment,
+  getTag,
+  getTags,
+  getTagValues,
+  hasTag,
   parseComment,
   printComment,
   type Tag,
@@ -148,5 +153,48 @@ test("every tag's title follows its @ in the comment's own text, so a text searc
       : raw.replace(/\n/g, pick(tc, ["\r\n", "\r", " ", "\n *  ", "\n*"]));
     for (const t of parseComment(text).tags)
       expect(text).toContain(`@${t.title}`);
+  });
+});
+
+/** A tag title to look up: one the comment has, or one it may not have. */
+const title = (tc: hegel.TestCase, c: Comment): string =>
+  pick(tc, ["since", "example", "missing", ...c.tags.map((t) => t.title)]);
+
+test("hasTag, getTags and getTag agree on whether a comment has a tag", () => {
+  hegel.test((tc) => {
+    const c = comment(tc);
+    const t = title(tc, c);
+    const tags = getTags(t)(c);
+    expect([hasTag(t)(c), O.isSome(getTag(t)(c))]).toEqual([
+      tags.length > 0,
+      tags.length > 0,
+    ]);
+  });
+});
+
+test("getTag gives the value of the first tag with the title", () => {
+  hegel.test((tc) => {
+    const c = comment(tc);
+    const t = title(tc, c);
+    expect(getTag(t)(c)).toEqual(
+      pipe(
+        O.fromNullable(c.tags.find((tag) => tag.title === t)),
+        O.map((tag) => tag.description),
+      ),
+    );
+  });
+});
+
+test("getTagValues gives the value of every tag with the title, in order", () => {
+  hegel.test((tc) => {
+    const c = comment(tc);
+    const t = title(tc, c);
+    expect(getTagValues(t)(c)).toEqual(
+      c.tags.flatMap((tag) =>
+        tag.title === t && O.isSome(tag.description)
+          ? [tag.description.value]
+          : [],
+      ),
+    );
   });
 });

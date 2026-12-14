@@ -390,14 +390,22 @@ export const Export = (
 ): Export => ({ _tag: "Export", ...documentable, signature, target });
 
 /**
- * Orders modules as docs-ts does: by path, compared in lowercase.
+ * Orders modules as docs-ts does: by path, compared in lowercase. Two paths
+ * that differ only in case, such as `Foo.ts` and `foo.ts`, compare as written.
+ * So the order does not depend on the order of the input.
  *
  * @category instances
  * @since 0.1.0
  */
-export const ordModule: Ord.Ord<Module> = pipe(
-  S.Ord,
-  Ord.contramap((module: Module) => module.path.join("/").toLowerCase()),
+export const ordModule: Ord.Ord<Module> = Ord.getSemigroup<Module>().concat(
+  pipe(
+    S.Ord,
+    Ord.contramap((module: Module) => module.path.join("/").toLowerCase()),
+  ),
+  pipe(
+    S.Ord,
+    Ord.contramap((module: Module) => module.path.join("/")),
+  ),
 );
 
 /**
@@ -411,6 +419,9 @@ export const ordByName: Ord.Ord<{ readonly name: string }> = pipe(
   Ord.contramap(({ name }: { readonly name: string }) => name),
 );
 
+/** The extension of a TypeScript file: `.ts`, `.tsx`, `.mts`, `.cts`, or a declaration file's `.d.ts`, `.d.mts`, `.d.cts`. */
+const TYPESCRIPT_EXTENSION = /\.d\.[cm]?ts$|\.[cm]?tsx?$/;
+
 /**
  * The module's name: its file name without the extension.
  *
@@ -419,7 +430,7 @@ export const ordByName: Ord.Ord<{ readonly name: string }> = pipe(
  */
 export const moduleName = (module: Pick<Module, "path">): string => {
   const last = module.path[module.path.length - 1] ?? "";
-  return last.replace(/\.d\.ts$|\.[cm]?tsx?$/, "");
+  return last.replace(TYPESCRIPT_EXTENSION, "");
 };
 
 /**

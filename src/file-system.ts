@@ -85,8 +85,8 @@ const attempt = <A>(f: () => Promise<A>): TE.TaskEither<string, A> =>
   TE.tryCatch(f, message);
 
 /**
- * Tells whether a relative path matches any of the globs. It ignores a leading
- * `./` on the path and on each glob, as glob tools do.
+ * Tells whether a relative path matches any of the globs. It ignores leading
+ * `./` segments on the path and on each glob, as glob tools do.
  *
  * @category utils
  * @since 0.1.0
@@ -94,11 +94,11 @@ const attempt = <A>(f: () => Promise<A>): TE.TaskEither<string, A> =>
 export const isExcluded =
   (exclude: ReadonlyArray<string>) =>
   (path: string): boolean => {
-    const normalized = toPosix(path).replace(/^\.\//, "");
+    const normalized = toPosix(path).replace(/^(?:\.\/)+/, "");
     return exclude.some((pattern) =>
       NodePath.posix.matchesGlob(
         normalized,
-        toPosix(pattern).replace(/^\.\//, ""),
+        toPosix(pattern).replace(/^(?:\.\/)+/, ""),
       ),
     );
   };

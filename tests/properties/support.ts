@@ -214,6 +214,16 @@ export const anyText = (tc: hegel.TestCase, maxLength = 2000): string => {
 export const commentSafe = (text: string): string =>
   text.replace(/\*\//g, "* /");
 
+/** A block comment with any text in it, line breaks included. */
+const blockComment = (tc: hegel.TestCase): string =>
+  `/* ${commentSafe(soup(tc, 4))} */`;
+
+/** A line comment or a block comment: either one can end a line. */
+const lineEndComment = (tc: hegel.TestCase): string =>
+  chance(tc)
+    ? `// ${soup(tc, 4).replace(/[\n\r\u2028\u2029]/g, " ")}`
+    : blockComment(tc);
+
 // -------------------------------------------------------------------------------------
 // TypeScript
 // -------------------------------------------------------------------------------------
@@ -301,16 +311,61 @@ const typeParameters = (tc: hegel.TestCase, depth: number): string => {
   return `<${parameters.join(", ")}>`;
 };
 
+/**
+ * A destructuring pattern, as declaration files keep it: shorthand, renamed
+ * and nested elements, holes and rest elements, but no default values.
+ */
+const bindingPattern = (tc: hegel.TestCase, depth: number): string => {
+  const target = (i: number): string =>
+    depth > 0 && count(tc, 0, 2) === 0
+      ? bindingPattern(tc, depth - 1)
+      : `${identifier(tc)}${depth}${i}`;
+  const size = count(tc, 0, 4);
+  if (chance(tc)) {
+    const elements = Array.from({ length: size }, (_, i) => {
+      if (chance(tc)) return `${identifier(tc)}${depth}${i}`;
+      const key = pick(tc, [
+        `${identifier(tc)}${i}`,
+        stringLiteral(tc),
+        numberLiteral(tc).replace("-", ""),
+        `[${identifier(tc)}]`,
+      ]);
+      return `${key}: ${target(i)}`;
+    });
+    const rest = chance(tc) ? [`...${identifier(tc)}${depth}${size}`] : [];
+    return `{ ${[...elements, ...rest].join(", ")} }`;
+  }
+  // An empty element is a hole: `[, b]` skips the first element.
+  const elements = Array.from({ length: size }, (_, i) =>
+    count(tc, 0, 3) === 0 ? "" : target(i),
+  );
+  const hole = elements[elements.length - 1] === "" ? "," : "";
+  const rest = chance(tc) ? [`...${target(size)}`] : [];
+  return rest.length > 0
+    ? `[${[...elements, ...rest].join(", ")}]`
+    : `[${elements.join(", ")}${hole}]`;
+};
+
 const parameters = (tc: hegel.TestCase, depth: number): string =>
   Array.from({ length: count(tc, 0, 3) }, (_, i) => {
     const name = `${identifier(tc)}${i}`;
-    switch (count(tc, 0, 4)) {
+    switch (count(tc, 0, 5)) {
       case 0:
         return `${name}?: ${typeOf(tc, depth - 1).text}`;
       case 1:
         return `...${name}: ${wrapped(typeOf(tc, depth - 1))}[]`;
       case 2:
         return `this: ${typeOf(tc, depth - 1).text}`;
+      case 3: {
+        // A destructured parameter: optional when it had a default value, and
+        // without a type only in source text.
+        const pattern = bindingPattern(tc, 2);
+        if (chance(tc))
+          return `...${pattern}: ${wrapped(typeOf(tc, depth - 1))}[]`;
+        return count(tc, 0, 4) === 0
+          ? pattern
+          : `${pattern}${chance(tc) ? "?" : ""}: ${typeOf(tc, depth - 1).text}`;
+      }
       default:
         return `${name}: ${typeOf(tc, depth - 1).text}`;
     }
@@ -393,7 +448,16 @@ const typeOf = (tc: hegel.TestCase, depth: number): Type => {
       const members = Array.from({ length: count(tc, 0, 4) }, (_, i) =>
         member(tc, depth, i),
       );
-      return tight(`{ ${members.join(pick(tc, ["; ", ", "]))} }`);
+      // Members on one line, and now and then a comment after a separator.
+      const separator = pick(tc, [";", ","]);
+      const body = members
+        .map((m, i) =>
+          i === members.length - 1
+            ? m
+            : `${m}${separator}${count(tc, 0, 5) === 0 ? ` ${blockComment(tc)}` : ""} `,
+        )
+        .join("");
+      return tight(`{ ${body} }`);
     }
     case 11:
     case 12:
@@ -457,10 +521,7 @@ const typeOf = (tc: hegel.TestCase, depth: number): Type => {
     default: {
       // A comment changes nothing: the type keeps its own precedence.
       const t = inner();
-      return {
-        text: `/* ${commentSafe(soup(tc, 4))} */ ${t.text}`,
-        loose: t.loose,
-      };
+      return { text: `${blockComment(tc)} ${t.text}`, loose: t.loose };
     }
   }
 };
@@ -482,9 +543,11 @@ export const signature = (tc: hegel.TestCase): string => {
       const heritage = chance(tc)
         ? ` extends ${identifier(tc)}<A>, ${identifier(tc)}`
         : "";
+      // A comment can end a member's line, after its semicolon.
       const members = Array.from(
         { length: count(tc, 0, 4) },
-        (_, i) => `  ${member(tc, 2, i)};`,
+        (_, i) =>
+          `  ${member(tc, 2, i)};${count(tc, 0, 3) === 0 ? ` ${lineEndComment(tc)}` : ""}`,
       );
       return `export interface ${name}${typeParameters(tc, 2)}${heritage} {\n${members.join("\n")}\n}`;
     }
@@ -514,13 +577,19 @@ const parse = (source: string): ts.SourceFile =>
     ts.ScriptKind.TS,
   );
 
-/** Whether TypeScript reads the signature without a syntax error. */
-export const parsesCleanly = (source: string): boolean =>
+/** The syntax errors TypeScript reports when it reads the signature. */
+export const parseErrors = (source: string): ReadonlyArray<string> =>
   (
     parse(source) as unknown as {
-      readonly parseDiagnostics: ReadonlyArray<unknown>;
+      readonly parseDiagnostics: ReadonlyArray<ts.Diagnostic>;
     }
-  ).parseDiagnostics.length === 0;
+  ).parseDiagnostics.map((d) =>
+    ts.flattenDiagnosticMessageText(d.messageText, "\n"),
+  );
+
+/** Whether TypeScript reads the signature without a syntax error. */
+export const parsesCleanly = (source: string): boolean =>
+  parseErrors(source).length === 0;
 
 /**
  * The syntax tree TypeScript reads from a signature, as text: node kinds,

@@ -32,7 +32,18 @@ interface Heading {
   readonly text: string;
 }
 
-const fence = (code: string): string => `\`\`\`ts\n${code}\n\`\`\``;
+/**
+ * A code block whose fence is at least three backticks long, and longer than
+ * any run of backticks in the code. So no line of the code closes the block.
+ */
+const fence = (code: string): string => {
+  const longest = pipe(
+    code.match(/`+/g) ?? [],
+    RA.reduce(0, (n, run) => Math.max(n, run.length)),
+  );
+  const marker = "`".repeat(Math.max(3, longest + 1));
+  return `${marker}ts\n${code}\n${marker}`;
+};
 
 const fromOption = <A>(oa: O.Option<A>, f: (a: A) => string): Blocks =>
   pipe(
@@ -126,6 +137,38 @@ const tableOfContents = (
 };
 
 // -------------------------------------------------------------------------------------
+// YAML
+// -------------------------------------------------------------------------------------
+
+/** A YAML scalar in single quotes. Inside single quotes, YAML reads `''` as one `'`. */
+const singleQuoted = (text: string): string => `'${text.replace(/'/g, "''")}'`;
+
+/**
+ * A plain scalar cannot start with an indicator or a blank. `-` and `?` can
+ * start it before a character that is not blank. Ruby reads a plain `:x` as a
+ * symbol, so `:` never starts it.
+ */
+const PLAIN_START = /^(?:[^-?:,[\]{}#&*!|>'"%@` \t]|[-?][^ \t])/;
+/** `: ` starts a mapping value, ` #` starts a comment, and YAML drops a blank at the end. */
+const PLAIN_BREAK = /:(?:[ \t]|$)|[ \t](?:#|$)/;
+/** YAML's printable characters, without line breaks and the byte order mark. */
+const PLAIN_CHARACTERS =
+  /^[\t\x20-\x7e\xa0-\u{2027}\u{202a}-\u{d7ff}\u{e000}-\u{fefe}\u{ff00}-\u{fffd}\u{10000}-\u{10ffff}]*$/u;
+
+/**
+ * The YAML scalar for `text` on one line. It is plain when YAML reads the
+ * plain text back unchanged. Otherwise it is in single quotes, which hold any
+ * printable text without a line break. The page uses it for the module title.
+ * A title ends with `.ts`, so it never reads as a number, a boolean or null.
+ */
+const yamlScalar = (text: string): string =>
+  PLAIN_START.test(text) &&
+  !PLAIN_BREAK.test(text) &&
+  PLAIN_CHARACTERS.test(text)
+    ? text
+    : singleQuoted(text);
+
+// -------------------------------------------------------------------------------------
 // printers
 // -------------------------------------------------------------------------------------
 
@@ -163,7 +206,7 @@ export const printModule = (
   const blocks: Blocks = [
     [
       "---",
-      `title: ${M.moduleTitle(module)}`,
+      `title: ${yamlScalar(M.moduleTitle(module))}`,
       `nav_order: ${order}`,
       "parent: Modules",
       "---",
@@ -203,21 +246,35 @@ const homepageHeader = (config: Config): string =>
     ? `${config.projectName} on GitHub`
     : "Homepage";
 
+/** The two lines of the aux link to the homepage, with `lineEnd` between them. */
+const auxLink = (header: string, homepage: string, lineEnd: string): string =>
+  `  ${singleQuoted(header)}:${lineEnd}    - ${singleQuoted(homepage)}`;
+
 /**
  * Updates an existing `_config.yml` as docs-ts did. It changes the lines for
- * the theme, for search and for the GitHub link of the project, and leaves
- * all other lines unchanged.
+ * the theme, for search and for the GitHub link of the project. It leaves all
+ * other lines, and the line ends of the file, unchanged.
  *
  * @category printers
  * @since 0.1.0
  */
 export const updateConfigYml = (previous: string, config: Config): string =>
+  // Functions, not strings, give the new lines: a string makes `replace` read `$&` in a value as a pattern.
   previous
-    .replace(/^remote_theme:.*$/m, `remote_theme: ${config.theme}`)
-    .replace(/^search_enabled:.*$/m, `search_enabled: ${config.enableSearch}`)
+    .replace(/^remote_theme:.*$/m, () => `remote_theme: ${config.theme}`)
     .replace(
-      /^ {2}'\S* on GitHub':\n {4}- '.*'/m,
-      `  '${config.projectName} on GitHub':\n    - '${config.projectHomepage}'`,
+      /^search_enabled:.*$/m,
+      () => `search_enabled: ${config.enableSearch}`,
+    )
+    .replace(
+      // Any project name: it can hold blanks and quotes.
+      /^ {2}'.* on GitHub':(\r\n?|\n) {4}- '.*'/m,
+      (_, lineEnd: string) =>
+        auxLink(
+          `${config.projectName} on GitHub`,
+          config.projectHomepage,
+          lineEnd,
+        ),
     );
 
 /**
@@ -237,8 +294,7 @@ export const newConfigYml = (config: Config): string =>
     "",
     "# Aux links for the upper right navigation",
     "aux_links:",
-    `  '${homepageHeader(config)}':`,
-    `    - '${config.projectHomepage}'`,
+    auxLink(homepageHeader(config), config.projectHomepage, "\n"),
   ].join("\n");
 
 // -------------------------------------------------------------------------------------

@@ -1,7 +1,10 @@
 import * as O from "fp-ts/lib/Option.js";
 import { describe, expect, test } from "vitest";
 import * as Config from "../src/config.ts";
-import { left, right } from "./support.ts";
+import * as Docs from "../src/docs.ts";
+import { nodeFileSystem } from "../src/file-system.ts";
+import { memoryLogger } from "../src/logger.ts";
+import { fixture, left, right } from "./support.ts";
 
 const pkg = right(
   Config.decodePackageJson({
@@ -68,6 +71,21 @@ test("unknownKeys lists the keys it does not know", () => {
   expect(Config.unknownKeys([1])).toEqual([]);
 });
 
+test("unknownKeys knows every key of the configuration and lists __proto__ and constructor", () => {
+  expect(
+    Config.unknownKeys(
+      JSON.parse(
+        '{"__proto__": {"srcDir": "x"}, "constructor": 1, "srcDir": "src"}',
+      ),
+    ),
+  ).toEqual(["__proto__", "constructor"]);
+  expect(Config.unknownKeys(Config.getDefaultConfig({ name: "p" }))).toEqual(
+    [],
+  );
+  expect(Config.unknownKeys(null)).toEqual([]);
+  expect(Config.unknownKeys(["srcdir"])).toEqual([]);
+});
+
 describe("package.json", () => {
   test("needs a name", () => {
     expect(left(Config.decodePackageJson({ version: "1.0.0" }))).toContain(
@@ -82,6 +100,7 @@ describe("package.json", () => {
       ["gitlab:acme/lib", "https://gitlab.com/acme/lib"],
       ["git@github.com:acme/lib.git", "https://github.com/acme/lib"],
       ["git+ssh://git@github.com/acme/lib.git", "https://github.com/acme/lib"],
+      ["git+ssh://git@github.com:acme/lib.git", "https://github.com/acme/lib"],
       ["https://github.com/acme/lib.git", "https://github.com/acme/lib"],
       [{ url: "git://github.com/acme/lib" }, "https://github.com/acme/lib"],
     ] as const) {
@@ -89,10 +108,85 @@ describe("package.json", () => {
     }
   });
 
+  test("a port is not a part of the path", () => {
+    expect(
+      Config.repositoryUrl("ssh://git@gitlab.example.com:2222/group/repo.git"),
+    ).toEqual(O.some("https://gitlab.example.com/group/repo"));
+  });
+
+  test("a #committish is not a part of the address", () => {
+    expect(Config.repositoryUrl("github:user/repo#main")).toEqual(
+      O.some("https://github.com/user/repo"),
+    );
+    expect(
+      Config.repositoryUrl("git+https://github.com/user/repo.git#main"),
+    ).toEqual(O.some("https://github.com/user/repo"));
+    expect(
+      Config.defaultSourceUrl({
+        name: "p",
+        repository: "git+https://github.com/user/repo.git#main",
+      }),
+    ).toEqual(O.some("https://github.com/user/repo/blob/HEAD/"));
+  });
+
+  test("the gitlab shorthand allows subgroups", () => {
+    expect(Config.repositoryUrl("gitlab:group/sub/repo")).toEqual(
+      O.some("https://gitlab.com/group/sub/repo"),
+    );
+    expect(Config.repositoryUrl("github:group/sub/repo")).toEqual(O.none);
+  });
+
+  test("a relative path names no repository", () => {
+    expect(Config.repositoryUrl("../sibling")).toEqual(O.none);
+    expect(Config.repositoryUrl("./acme/lib")).toEqual(O.none);
+    expect(Config.repositoryUrl("https://github.com/acme/../lib")).toEqual(
+      O.none,
+    );
+  });
+
   test("the source URL follows the repository's directory", () => {
     expect(Config.defaultSourceUrl(pkg)).toEqual(
       O.some("https://github.com/acme/mono/blob/HEAD/packages/lib/"),
     );
+  });
+
+  test("the host decides between GitHub and GitLab, in any letter case", () => {
+    expect(
+      Config.defaultSourceUrl({
+        name: "p",
+        repository: "user/gitlab.com-tools",
+      }),
+    ).toEqual(O.some("https://github.com/user/gitlab.com-tools/blob/HEAD/"));
+    expect(
+      Config.defaultSourceUrl({
+        name: "p",
+        repository: "https://GitHub.com/u/r",
+      }),
+    ).toEqual(O.some("https://github.com/u/r/blob/HEAD/"));
+    expect(
+      Config.defaultSourceUrl({
+        name: "p",
+        repository: "https://GITLAB.COM/u/r",
+      }),
+    ).toEqual(O.some("https://gitlab.com/u/r/-/blob/HEAD/"));
+  });
+
+  test("the source URL has no empty or dot segment from the directory", () => {
+    const sourceUrl = (directory: string) =>
+      Config.defaultSourceUrl({
+        name: "p",
+        repository: { url: "acme/mono", directory },
+      });
+    expect(sourceUrl("")).toEqual(
+      O.some("https://github.com/acme/mono/blob/HEAD/"),
+    );
+    expect(sourceUrl("/")).toEqual(
+      O.some("https://github.com/acme/mono/blob/HEAD/"),
+    );
+    expect(sourceUrl("./packages/a")).toEqual(
+      O.some("https://github.com/acme/mono/blob/HEAD/packages/a/"),
+    );
+    expect(sourceUrl("../elsewhere")).toEqual(O.none);
   });
 });
 
@@ -124,5 +218,26 @@ describe("resolve", () => {
     expect(Config.resolve(defaults, { sourceUrl: false }).sourceUrl).toEqual(
       O.none,
     );
+  });
+
+  test("a key set to undefined is the same as a missing key", () => {
+    expect(Config.resolve(defaults, { srcDir: undefined }).srcDir).toBe("src");
+  });
+
+  test("an empty source URL hides the source links, as false does", () => {
+    expect(Config.resolve(defaults, { sourceUrl: "" }).sourceUrl).toEqual(
+      O.none,
+    );
+  });
+
+  test("an override set to undefined keeps the value of the configuration file", async () => {
+    const config = right(
+      await Docs.readConfig({ overrides: { exclude: undefined } })({
+        cwd: fixture("sample"),
+        fileSystem: nodeFileSystem,
+        logger: memoryLogger(),
+      })(),
+    );
+    expect(config.exclude).toEqual(["src/internal.ts"]);
   });
 });
