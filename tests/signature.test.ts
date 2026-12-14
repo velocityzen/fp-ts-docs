@@ -271,16 +271,19 @@ describe("formatSignature", () => {
         "}) => void",
       ].join("\n"),
     );
+    // Prettier 2 also drops the parentheses, which the formatter keeps.
     expect(
       narrow(
         "export type A<B> = B extends string ? ({ aaaaaaaaaa: string, bbbbbbbbbbbb: number }) : B",
       ),
     ).toBe(
       [
-        "export type A<B> = B extends string ? ({",
-        "  aaaaaaaaaa: string",
-        "  bbbbbbbbbbbb: number",
-        "}) : B",
+        "export type A<B> = B extends string",
+        "  ? ({",
+        "      aaaaaaaaaa: string",
+        "      bbbbbbbbbbbb: number",
+        "    })",
+        "  : B",
       ].join("\n"),
     );
   });
@@ -323,9 +326,9 @@ describe("formatSignature", () => {
         "  const A extends { readonly [K in A as A]: string }",
         ">(",
         "  A0?: A",
-        "): {",
-        "  [K in A as A]: A",
-        "} extends A ? infer A : 'say \"hi\"'",
+        "): { [K in A as A]: A } extends A",
+        "  ? infer A",
+        "  : 'say \"hi\"'",
       ].join("\n"),
     );
     expect(narrow(once)).toBe(once);
@@ -649,6 +652,459 @@ describe("formatSignature lays out as Prettier 2", () => {
         "    cccccccccccccccccc,",
         "  }: O",
         "): void",
+      ].join("\n"),
+    );
+  });
+});
+
+describe("formatSignature lays out heritage, conditional types, type aliases and intersections as Prettier 2", () => {
+  test("a conditional type that does not fit puts each branch on a line of its own, and a chain stays at one level", () => {
+    expect(
+      at(80)(
+        "export type TypeName<T> = T extends string ? 'string' : T extends number ? 'number' : T extends boolean ? 'boolean' : 'object'",
+      ),
+    ).toBe(
+      [
+        "export type TypeName<T> = T extends string",
+        "  ? 'string'",
+        "  : T extends number",
+        "  ? 'number'",
+        "  : T extends boolean",
+        "  ? 'boolean'",
+        "  : 'object'",
+      ].join("\n"),
+    );
+    expect(
+      at(80)(
+        "export interface Options {\n  readonly kind: Kind extends Readonly<Record<string, unknown>> ? keyof Kind : never\n}",
+      ),
+    ).toBe(
+      [
+        "export interface Options {",
+        "  readonly kind: Kind extends Readonly<Record<string, unknown>>",
+        "    ? keyof Kind",
+        "    : never",
+        "}",
+      ].join("\n"),
+    );
+  });
+
+  test("a conditional type in a true branch breaks with the chain, two spaces further in, without its parentheses", () => {
+    expect(
+      at(60)(
+        "export type Flatten<A, B> = A extends ReadonlyArray<infer C> ? (C extends ReadonlyArray<infer D> ? D : C) : B",
+      ),
+    ).toBe(
+      [
+        "export type Flatten<A, B> = A extends ReadonlyArray<infer C>",
+        "  ? C extends ReadonlyArray<infer D>",
+        "    ? D",
+        "    : C",
+        "  : B",
+      ].join("\n"),
+    );
+  });
+
+  test("a union in a branch that does not fit puts each member on a line of its own", () => {
+    expect(
+      at(60)(
+        "export type Value<A> = A extends Base ? string | number | boolean | bigint | ReadonlyArray<A> | undefined : never",
+      ),
+    ).toBe(
+      [
+        "export type Value<A> = A extends Base",
+        "  ?",
+        "      | string",
+        "      | number",
+        "      | boolean",
+        "      | bigint",
+        "      | ReadonlyArray<A>",
+        "      | undefined",
+        "  : never",
+      ].join("\n"),
+    );
+  });
+
+  test("parentheses around a conditional type in the test of another break apart from it", () => {
+    expect(
+      at(60)(
+        "export type Inner<A, B, C> = (A extends B ? Option<A> : Either<B, C>) extends Option<infer D> ? D : never",
+      ),
+    ).toBe(
+      [
+        "export type Inner<A, B, C> = (",
+        "  A extends B ? Option<A> : Either<B, C>",
+        ") extends Option<infer D>",
+        "  ? D",
+        "  : never",
+      ].join("\n"),
+    );
+  });
+
+  test("a union that starts the test of a conditional type in a true branch puts each member on a line of its own", () => {
+    expect(
+      at(60)(
+        "export type Pick<A> = A extends Base ? FirstAlternative | SecondAlternative | ThirdAlternative extends A ? A : never : never",
+      ),
+    ).toBe(
+      [
+        "export type Pick<A> = A extends Base",
+        "  ?",
+        "      | FirstAlternative",
+        "      | SecondAlternative",
+        "      | ThirdAlternative extends A",
+        "    ? A",
+        "    : never",
+        "  : never",
+      ].join("\n"),
+    );
+  });
+
+  test("a union after `extends` that does not fit puts each member on a line of its own", () => {
+    expect(
+      at(60)(
+        "export type IsPrimitive<A> = A extends string | number | boolean | bigint | symbol | null | undefined ? true : false",
+      ),
+    ).toBe(
+      [
+        "export type IsPrimitive<A> = A extends",
+        "  | string",
+        "  | number",
+        "  | boolean",
+        "  | bigint",
+        "  | symbol",
+        "  | null",
+        "  | undefined",
+        "  ? true",
+        "  : false",
+      ].join("\n"),
+    );
+  });
+
+  test("a conditional type in parentheses after `keyof` keeps its `(` on the line of its test", () => {
+    expect(
+      at(60)(
+        "export declare const keys: keyof (A extends Array<infer B> ? Record<string, B> : Record<string, A>)",
+      ),
+    ).toBe(
+      [
+        "export declare const keys: keyof (A extends Array<infer B>",
+        "  ? Record<string, B>",
+        "  : Record<string, A>)",
+      ].join("\n"),
+    );
+  });
+
+  test("a conditional type after the `=>` of a function type breaks at its `?` and `:`, and the parameters of a declaration break first", () => {
+    expect(
+      at(70)(
+        "export declare const match: <A>() => A extends Array<infer B> ? Option<B> : Either<string, A>",
+      ),
+    ).toBe(
+      [
+        "export declare const match: <A>() => A extends Array<infer B>",
+        "  ? Option<B>",
+        "  : Either<string, A>",
+      ].join("\n"),
+    );
+    expect(
+      at(60)(
+        "export declare function match<A>(value: A): A extends ReadonlyArray<infer B> ? Option<B> : Either<string, A>",
+      ),
+    ).toBe(
+      [
+        "export declare function match<A>(",
+        "  value: A",
+        "): A extends ReadonlyArray<infer B>",
+        "  ? Option<B>",
+        "  : Either<string, A>",
+      ].join("\n"),
+    );
+  });
+
+  test("a lone parameter of a function type after `extends` stays on its line before an object return type", () => {
+    expect(
+      at(60)(
+        "export type Returns<A> = A extends (value: unknown) => { readonly result: infer B; readonly error: infer C } ? B : C",
+      ),
+    ).toBe(
+      [
+        "export type Returns<A> = A extends (value: unknown) => {",
+        "  readonly result: infer B",
+        "  readonly error: infer C",
+        "}",
+        "  ? B",
+        "  : C",
+      ].join("\n"),
+    );
+  });
+
+  test("an intersection that does not fit puts each member on a line of its own, with `&` at the line end", () => {
+    expect(
+      at(60)(
+        "export declare const make: ReadonlyRecord<string, unknown> & Partial<Options> & Required<Defaults>",
+      ),
+    ).toBe(
+      [
+        "export declare const make: ReadonlyRecord<string, unknown> &",
+        "  Partial<Options> &",
+        "  Required<Defaults>",
+      ].join("\n"),
+    );
+    expect(
+      at(60)(
+        "export interface Props {\n  readonly style: ReadonlyRecord<string, unknown> & Partial<Options> & Required<Defaults>\n}",
+      ),
+    ).toBe(
+      [
+        "export interface Props {",
+        "  readonly style: ReadonlyRecord<string, unknown> &",
+        "    Partial<Options> &",
+        "    Required<Defaults>",
+        "}",
+      ].join("\n"),
+    );
+  });
+
+  test("an object type in an intersection joins its neighbors with ` & `", () => {
+    expect(
+      at(60)(
+        "export type Model = Base & { readonly id: string; readonly name: string; readonly createdAt: Date } & Timestamps",
+      ),
+    ).toBe(
+      [
+        "export type Model = Base & {",
+        "  readonly id: string",
+        "  readonly name: string",
+        "  readonly createdAt: Date",
+        "} & Timestamps",
+      ].join("\n"),
+    );
+    expect(
+      at(60)(
+        "export type Model = { readonly id: string; readonly name: string } & Base & { readonly createdAt: Date }",
+      ),
+    ).toBe(
+      [
+        "export type Model = {",
+        "  readonly id: string",
+        "  readonly name: string",
+        "} & Base & { readonly createdAt: Date }",
+      ].join("\n"),
+    );
+  });
+
+  test("an intersection in the check type of a conditional type breaks before its members", () => {
+    expect(
+      at(60)(
+        "export type Check<A, B> = ReadonlyRecord<string, A> & Partial<B> & Required<A> extends Base ? A : B",
+      ),
+    ).toBe(
+      [
+        "export type Check<A, B> = ReadonlyRecord<string, A> &",
+        "  Partial<B> &",
+        "  Required<A> extends Base",
+        "  ? A",
+        "  : B",
+      ].join("\n"),
+    );
+  });
+
+  test("a type alias keeps its type parameters on the first line, and moves a right side that does not fit after its `=` to the next line", () => {
+    expect(
+      at(60)(
+        "export type ReadonlyRecordOfOptions<K extends string> = keyof ReadonlyRecord<K, ReadonlyArray<Option<string>>>",
+      ),
+    ).toBe(
+      [
+        "export type ReadonlyRecordOfOptions<K extends string> =",
+        "  keyof ReadonlyRecord<K, ReadonlyArray<Option<string>>>",
+      ].join("\n"),
+    );
+    expect(
+      at(60)(
+        "export type Indexed<A> = ReadonlyArray<A>[number]['value']['nested']['deeply']['very']['deeply']",
+      ),
+    ).toBe(
+      [
+        "export type Indexed<A> =",
+        "  ReadonlyArray<A>[number]['value']['nested']['deeply']['very']['deeply']",
+      ].join("\n"),
+    );
+  });
+
+  test("a type alias breaks its type parameters only when `type A<B> =` does not fit, and a union that fits stays after `>`", () => {
+    expect(
+      at(60)(
+        "export type AVeryLongTypeAliasName<FirstParameter, SecondParameter> = FirstParameter | SecondParameter",
+      ),
+    ).toBe(
+      [
+        "export type AVeryLongTypeAliasName<",
+        "  FirstParameter,",
+        "  SecondParameter",
+        "> = FirstParameter | SecondParameter",
+      ].join("\n"),
+    );
+  });
+
+  test("a type alias with several type parameters, one with a constraint, keeps its right side after `=`", () => {
+    expect(
+      at(60)(
+        "export type Kleisli<F extends URIS, A, B> = (a: A) => Kind<F, B> & Readonly<Record<string, unknown>>",
+      ),
+    ).toBe(
+      [
+        "export type Kleisli<F extends URIS, A, B> = (",
+        "  a: A",
+        ") => Kind<F, B> & Readonly<Record<string, unknown>>",
+      ].join("\n"),
+    );
+  });
+
+  test("an interface whose heritage does not fit puts `extends` on a line of its own, and each further type below it", () => {
+    expect(
+      at(60)(
+        "export interface Monad<F> extends Applicative<F>, Chain<F>, Pointed<F>, Functor<F> {\n  readonly URI: F\n}",
+      ),
+    ).toBe(
+      [
+        "export interface Monad<F>",
+        "  extends Applicative<F>,",
+        "    Chain<F>,",
+        "    Pointed<F>,",
+        "    Functor<F> {",
+        "  readonly URI: F",
+        "}",
+      ].join("\n"),
+    );
+    expect(
+      at(60)(
+        "export interface MonadThrow extends Monad<URI>, MonadThrowable<URI>, Bifunctor<URI> {}",
+      ),
+    ).toBe(
+      [
+        "export interface MonadThrow",
+        "  extends Monad<URI>,",
+        "    MonadThrowable<URI>,",
+        "    Bifunctor<URI> {}",
+      ].join("\n"),
+    );
+  });
+
+  test("an interface whose type parameters do not fit puts `extends` after its `>`", () => {
+    expect(
+      at(60)(
+        "export interface Semigroupoid<FirstTypeParameter, SecondTypeParameter, ThirdTypeParameter> extends Category<FirstTypeParameter>, Pointed<SecondTypeParameter> {\n  readonly URI: F\n}",
+      ),
+    ).toBe(
+      [
+        "export interface Semigroupoid<",
+        "  FirstTypeParameter,",
+        "  SecondTypeParameter,",
+        "  ThirdTypeParameter",
+        "> extends Category<FirstTypeParameter>,",
+        "    Pointed<SecondTypeParameter> {",
+        "  readonly URI: F",
+        "}",
+      ].join("\n"),
+    );
+  });
+
+  test("a class whose `implements` clause does not fit puts each clause on a line of its own, and a body with members starts on a line of its own", () => {
+    expect(
+      at(60)(
+        "export declare class Store<A> implements Readable<ReadonlyArray<A>>, Writable<ReadonlyArray<A>> {\n  readonly state: A\n}",
+      ),
+    ).toBe(
+      [
+        "export declare class Store<A>",
+        "  implements",
+        "    Readable<ReadonlyArray<A>>,",
+        "    Writable<ReadonlyArray<A>>",
+        "{",
+        "  readonly state: A",
+        "}",
+      ].join("\n"),
+    );
+    expect(
+      at(60)(
+        "export declare class Store extends BaseStore<State> implements Readable<State>, Writable<State> {\n  readonly state: A\n}",
+      ),
+    ).toBe(
+      [
+        "export declare class Store",
+        "  extends BaseStore<State>",
+        "  implements Readable<State>, Writable<State>",
+        "{",
+        "  readonly state: A",
+        "}",
+      ].join("\n"),
+    );
+    expect(
+      at(60)(
+        "export declare class Store implements Readable<State>, Writable<State>, Subscribable<State>, Disposable {\n  readonly state: A\n}",
+      ),
+    ).toBe(
+      [
+        "export declare class Store",
+        "  implements",
+        "    Readable<State>,",
+        "    Writable<State>,",
+        "    Subscribable<State>,",
+        "    Disposable",
+        "{",
+        "  readonly state: A",
+        "}",
+      ].join("\n"),
+    );
+    expect(
+      at(60)(
+        "export declare class Store<A> implements Readable<ReadonlyArray<A>>, Writable<ReadonlyArray<A>> {}",
+      ),
+    ).toBe(
+      [
+        "export declare class Store<A>",
+        "  implements",
+        "    Readable<ReadonlyArray<A>>,",
+        "    Writable<ReadonlyArray<A>> {}",
+      ].join("\n"),
+    );
+  });
+
+  test("a class whose type parameters do not fit indents them two spaces more, and puts each clause on a line of its own", () => {
+    expect(
+      at(60)(
+        "export declare class Store<FirstTypeParameter, SecondTypeParameter> extends Base<FirstTypeParameter> implements Readable<SecondTypeParameter> {\n  readonly state: A\n}",
+      ),
+    ).toBe(
+      [
+        "export declare class Store<",
+        "    FirstTypeParameter,",
+        "    SecondTypeParameter",
+        "  >",
+        "  extends Base<FirstTypeParameter>",
+        "  implements Readable<SecondTypeParameter>",
+        "{",
+        "  readonly state: A",
+        "}",
+      ].join("\n"),
+    );
+  });
+
+  test("a class that only extends breaks the first type parameter or argument list that does not fit", () => {
+    expect(
+      at(60)(
+        "export declare class Store<A> extends BaseStore<ReadonlyRecord<string, A>, ReadonlyArray<Option<A>>> {\n  readonly state: A\n}",
+      ),
+    ).toBe(
+      [
+        "export declare class Store<A> extends BaseStore<",
+        "  ReadonlyRecord<string, A>,",
+        "  ReadonlyArray<Option<A>>",
+        "> {",
+        "  readonly state: A",
+        "}",
       ].join("\n"),
     );
   });

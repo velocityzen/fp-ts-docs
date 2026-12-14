@@ -504,6 +504,228 @@ test("a number prints in lower case, without a plus sign, leading exponent zeros
   });
 });
 
+/**
+ * A type that breaks nowhere: no brackets, so a conditional type or an
+ * intersection of these breaks only at its operators.
+ */
+const bare = (tc: hegel.TestCase): string =>
+  pick(tc, [
+    identifier(tc),
+    `${identifier(tc)}.${identifier(tc)}`,
+    "string",
+    "never",
+    "keyof A",
+  ]);
+
+/**
+ * Where a type stands in a declaration: the text before it, and the
+ * indentation of its line. A member of an interface is indented by two.
+ */
+const annotated = (
+  tc: hegel.TestCase,
+  type: string,
+): {
+  readonly source: string;
+  readonly line: string;
+  readonly indent: string;
+} => {
+  const name = identifier(tc);
+  switch (count(tc, 0, 2)) {
+    case 0:
+      return {
+        source: `export declare const ${name}: ${type}`,
+        line: `export declare const ${name}: `,
+        indent: "",
+      };
+    case 1:
+      return {
+        source: `export declare function ${name}(): ${type}`,
+        line: `export declare function ${name}(): `,
+        indent: "",
+      };
+    default:
+      return {
+        source: `export interface ${identifier(tc)} {\n  readonly ${name}: ${type}\n}`,
+        line: `readonly ${name}: `,
+        indent: "  ",
+      };
+  }
+};
+
+/** The lines of a formatted declaration, without the first and last line of an interface. */
+const typeLines = (
+  formatted: string,
+  indent: string,
+): ReadonlyArray<string> => {
+  const lines = formatted.split("\n");
+  return indent === "" ? lines : lines.slice(1, -1);
+};
+
+test("a conditional type that does not fit puts each `?` and `:` branch on a line of its own", () => {
+  hegel.test((tc) => {
+    const links = Array.from({ length: count(tc, 1, 3) }, () => ({
+      test: `${bare(tc)} extends ${bare(tc)}`,
+      consequent: bare(tc),
+    }));
+    const alternate = bare(tc);
+    const chain = `${links.map((l) => `${l.test} ? ${l.consequent} : `).join("")}${alternate}`;
+    const { source, line, indent } = annotated(tc, chain);
+    const { printWidth, singleQuote } = narrow(tc);
+    const formatted = formatSignature({ printWidth, singleQuote })(source);
+    tc.note(formatted);
+    const flat = `${indent}${line}${chain}`;
+    // Prettier 2 puts the branches of a chain at one level, under its first test.
+    expect(typeLines(formatted, indent)).toEqual(
+      flat.length <= printWidth
+        ? [flat]
+        : [
+            `${indent}${line}${links[0]?.test}`,
+            ...links.flatMap((link, i) => [
+              `${indent}  ? ${link.consequent}`,
+              `${indent}  : ${links[i + 1]?.test ?? alternate}`,
+            ]),
+          ],
+    );
+  });
+});
+
+test("an intersection that does not fit puts each member that is not an object type on a line of its own", () => {
+  hegel.test((tc) => {
+    const members = Array.from({ length: count(tc, 2, 5) }, () => bare(tc));
+    const { source, line, indent } = annotated(tc, members.join(" & "));
+    const { printWidth, singleQuote } = narrow(tc);
+    const formatted = formatSignature({ printWidth, singleQuote })(source);
+    tc.note(formatted);
+    const flat = `${indent}${line}${members.join(" & ")}`;
+    expect(typeLines(formatted, indent)).toEqual(
+      flat.length <= printWidth
+        ? [flat]
+        : members.map((member, i) =>
+            i === 0
+              ? `${indent}${line}${member} &`
+              : `${indent}  ${member}${i < members.length - 1 ? " &" : ""}`,
+          ),
+    );
+  });
+});
+
+test("a type alias keeps its type parameters on the first line when they fit, and moves a right side that does not fit after its `=` to the next line", () => {
+  hegel.test((tc) => {
+    const name = identifier(tc);
+    const parameters = Array.from(
+      { length: count(tc, 1, 3) },
+      (_, i) =>
+        `${identifier(tc)}${i}${chance(tc) ? ` extends ${bare(tc)}` : ""}`,
+    );
+    const target = `${identifier(tc)}.${identifier(tc)}`;
+    // One argument that is a name never breaks: `Option<A>`.
+    const args = Array.from({ length: count(tc, 0, 3) }, () => identifier(tc));
+    const right = args.length > 0 ? `${target}<${args.join(", ")}>` : target;
+    const start = args.length > 1 ? `${target}<` : right;
+    const head = `export type ${name}<${parameters.join(", ")}>`;
+    const source = `${head} = ${right}`;
+    const { printWidth, singleQuote } = narrow(tc);
+    const formatted = formatSignature({ printWidth, singleQuote })(source);
+    tc.note(formatted);
+    const lines = formatted.split("\n");
+    // Prettier 2 lays out an alias with several type parameters, one with a
+    // constraint, as `break-lhs`: the right side stays after the `=`. It
+    // lays out any other alias as `fluid`.
+    const breakLhs =
+      parameters.length > 1 && parameters.some((p) => p.includes(" extends "));
+    if (source.length <= printWidth) expect(lines).toEqual([source]);
+    else if (breakLhs)
+      expect(lines[0]).toBe(
+        `${head} = ${start}`.length <= printWidth
+          ? `${head} = ${start}`
+          : `export type ${name}<`,
+      );
+    else if (`${head} =`.length > printWidth)
+      expect(lines[0]).toBe(`export type ${name}<`);
+    else if (`${head} = ${start}`.length <= printWidth)
+      expect(lines[0]).toBe(`${head} = ${start}`);
+    else {
+      expect(lines[0]).toBe(`${head} =`);
+      expect(lines[1]?.startsWith(`  ${start}`)).toBe(true);
+    }
+  });
+});
+
+/** A type in a heritage clause that never breaks: `A` or `A<B>`. */
+const heritageType = (tc: hegel.TestCase): string =>
+  chance(tc) ? identifier(tc) : `${identifier(tc)}<${identifier(tc)}>`;
+
+const typeParameterList = (tc: hegel.TestCase): string =>
+  chance(tc)
+    ? `<${Array.from({ length: count(tc, 1, 3) }, (_, i) => `${identifier(tc)}${i}`).join(", ")}>`
+    : "";
+
+test("an interface whose heritage does not fit puts `extends` on a line of its own, after its type parameters when they fit", () => {
+  hegel.test((tc) => {
+    const name = identifier(tc);
+    const parameters = typeParameterList(tc);
+    const types = Array.from({ length: count(tc, 1, 3) }, () =>
+      heritageType(tc),
+    );
+    const head = `export interface ${name}${parameters}`;
+    const { printWidth, singleQuote } = narrow(tc);
+    const formatted = formatSignature({ printWidth, singleQuote })(
+      `${head} extends ${types.join(", ")} {\n  a: A\n}`,
+    );
+    tc.note(formatted);
+    const lines = formatted.split("\n");
+    const first = `${head} extends ${types.join(", ")} {`;
+    // The first type follows `extends`, and the others are indented by two more.
+    const clause = (start: string) => [
+      `${start}${types[0]}${types.length > 1 ? "," : " {"}`,
+      ...types
+        .slice(1)
+        .map((t, i) => `    ${t}${i < types.length - 2 ? "," : " {"}`),
+    ];
+    if (first.length <= printWidth) expect(lines[0]).toBe(first);
+    else if (parameters === "" || head.length <= printWidth)
+      expect(lines.slice(0, types.length + 1)).toEqual([
+        head,
+        ...clause("  extends "),
+      ]);
+    else {
+      expect(lines[0]).toBe(`export interface ${name}<`);
+      const close = lines.findIndex((l) => l.startsWith(">"));
+      expect(lines.slice(close, close + types.length)).toEqual(
+        clause("> extends "),
+      );
+    }
+  });
+});
+
+test("a class whose `implements` clause does not fit puts each clause on a line of its own, and then its `{`", () => {
+  hegel.test((tc) => {
+    const name = identifier(tc);
+    const parameters = typeParameterList(tc);
+    const base = chance(tc) ? heritageType(tc) : undefined;
+    const types = Array.from({ length: count(tc, 1, 3) }, () =>
+      heritageType(tc),
+    );
+    const prefix = `export declare class ${name}${parameters}${base === undefined ? "" : ` extends ${base}`} implements ${types.join(", ")}`;
+    const { printWidth, singleQuote } = narrow(tc);
+    const formatted = formatSignature({ printWidth, singleQuote })(
+      `${prefix} {\n  a: A\n}`,
+    );
+    tc.note(formatted);
+    const lines = formatted.split("\n");
+    if (`${prefix} {`.length <= printWidth) {
+      expect(lines[0]).toBe(`${prefix} {`);
+      return;
+    }
+    expect(lines.slice(-3)).toEqual(["{", "  a: A", "}"]);
+    if (base !== undefined) expect(lines).toContain(`  extends ${base}`);
+    expect(
+      lines.some((l) => /^( {2}|> )implements( |$)/.test(l)),
+      "an `implements` line",
+    ).toBe(true);
+  });
+});
+
 test("formatting keeps the blanks before a line break inside a template literal", () => {
   hegel.test((tc) => {
     const template = `\`${pick(tc, ["a", "", "é😀", "${A}"])}${pick(tc, [" ", "  ", "\t", "\u{a0}"])}\n${pick(tc, ["b", "", " "])}\``;
