@@ -176,7 +176,7 @@ describe("formatSignature", () => {
     ).toBe("export interface A {\n  /** doc */\n  a: string\n}");
   });
 
-  test("keeps the commas of a destructuring pattern that breaks", () => {
+  test("a sole destructuring pattern hugs its `(` and keeps its commas, one after the last item too", () => {
     const narrow = formatSignature({ printWidth: 40, singleQuote: true });
     expect(
       narrow(
@@ -184,13 +184,11 @@ describe("formatSignature", () => {
       ),
     ).toBe(
       [
-        "export declare const g: (",
-        "  {",
-        "    aaaaaaaaaa,",
-        "    bbbbbbbbbbbb,",
-        "    cccccccccc",
-        "  }: Opts",
-        ") => void",
+        "export declare const g: ({",
+        "  aaaaaaaaaa,",
+        "  bbbbbbbbbbbb,",
+        "  cccccccccc,",
+        "}: Opts) => void",
       ].join("\n"),
     );
     expect(
@@ -199,15 +197,13 @@ describe("formatSignature", () => {
       ),
     ).toBe(
       [
-        "export declare const g: (",
-        "  {",
-        "    aaaaaaaaaa: {",
-        "      bbbbbbbbbbbb,",
-        "      cccccccccc",
-        "    },",
-        "    d",
-        "  }: Opts",
-        ") => void",
+        "export declare const g: ({",
+        "  aaaaaaaaaa: {",
+        "    bbbbbbbbbbbb,",
+        "    cccccccccc,",
+        "  },",
+        "  d,",
+        "}: Opts) => void",
       ].join("\n"),
     );
   });
@@ -217,7 +213,7 @@ describe("formatSignature", () => {
       formatSignature({ printWidth: 30, singleQuote: true })(
         "static m({ aaaaaaaaaa, bbbbbbbbbbbb }): void",
       ),
-    ).toBe("static m({\n  aaaaaaaaaa,\n  bbbbbbbbbbbb\n}): void");
+    ).toBe("static m({\n  aaaaaaaaaa,\n  bbbbbbbbbbbb,\n}): void");
     expect(
       formatSignature({ printWidth: 40, singleQuote: true })(
         "export declare function f(options = { aaaaaaaaaa: 1, bbbbbbbbbbbb: 2 }): void",
@@ -227,7 +223,7 @@ describe("formatSignature", () => {
         "export declare function f(",
         "  options = {",
         "    aaaaaaaaaa: 1,",
-        "    bbbbbbbbbbbb: 2",
+        "    bbbbbbbbbbbb: 2,",
         "  }",
         "): void",
       ].join("\n"),
@@ -244,22 +240,20 @@ describe("formatSignature", () => {
       ),
     ).toBe(
       [
-        "export declare const g: (",
-        "  [",
-        "    ,",
-        "    aaaaaaaaaa,",
-        "    ,",
-        "    bbbbbbbbbbbb,",
-        "    ,",
-        "  ]: Opts",
-        ") => void",
+        "export declare const g: ([",
+        "  ,",
+        "  aaaaaaaaaa,",
+        "  ,",
+        "  bbbbbbbbbbbb,",
+        "  ,",
+        "]: Opts) => void",
       ].join("\n"),
     );
   });
 
-  test("keeps the commas of an enum body that breaks", () => {
+  test("keeps the commas of an enum body, one after the last member too", () => {
     expect(format("export declare enum E {\n  A = 1,\n  B = 2\n}")).toBe(
-      "export declare enum E {\n  A = 1,\n  B = 2\n}",
+      "export declare enum E {\n  A = 1,\n  B = 2,\n}",
     );
   });
 
@@ -271,12 +265,10 @@ describe("formatSignature", () => {
       ),
     ).toBe(
       [
-        "export declare const f: (",
-        "  o: {",
-        "    aaaaaaaaaa: string",
-        "    bbbbbbbbbbbb: number",
-        "  }",
-        ") => void",
+        "export declare const f: (o: {",
+        "  aaaaaaaaaa: string",
+        "  bbbbbbbbbbbb: number",
+        "}) => void",
       ].join("\n"),
     );
     expect(
@@ -337,6 +329,328 @@ describe("formatSignature", () => {
       ].join("\n"),
     );
     expect(narrow(once)).toBe(once);
+  });
+});
+
+/** The formatter at a print width, with single quotes. */
+const at = (printWidth: number) =>
+  formatSignature({ printWidth, singleQuote: true });
+
+describe("formatSignature lays out as Prettier 2", () => {
+  test("a lone tuple type argument and a tuple of one object do not hug their brackets", () => {
+    expect(
+      at(60)(
+        "export declare const pair: Readonly<[AVeryLongTypeName, AnotherVeryLongTypeName, YetAnotherVeryLongTypeName]>",
+      ),
+    ).toBe(
+      [
+        "export declare const pair: Readonly<",
+        "  [",
+        "    AVeryLongTypeName,",
+        "    AnotherVeryLongTypeName,",
+        "    YetAnotherVeryLongTypeName",
+        "  ]",
+        ">",
+      ].join("\n"),
+    );
+    expect(
+      at(60)(
+        "export declare const one: Array<[{ readonly aaaaaaaaaa: string; readonly bbbbbbbbbbbb: number }]>",
+      ),
+    ).toBe(
+      [
+        "export declare const one: Array<",
+        "  [",
+        "    {",
+        "      readonly aaaaaaaaaa: string",
+        "      readonly bbbbbbbbbbbb: number",
+        "    }",
+        "  ]",
+        ">",
+      ].join("\n"),
+    );
+  });
+
+  test("a lone simple type argument stays on its line, even past the print width", () => {
+    const signature =
+      "export declare const aVeryLongConstantName: Option<AVeryLongTypeNameThatGoesOnAndOn>";
+    expect(at(40)(signature)).toBe(signature);
+  });
+
+  test("a union of an object type and `null` hugs its `<`", () => {
+    expect(
+      at(60)(
+        "export declare const value: Option<{ readonly aaaaaaaaaa: string; readonly bbbbbbbbbbbb: number } | null>",
+      ),
+    ).toBe(
+      [
+        "export declare const value: Option<{",
+        "  readonly aaaaaaaaaa: string",
+        "  readonly bbbbbbbbbbbb: number",
+        "} | null>",
+      ].join("\n"),
+    );
+  });
+
+  test("a sole parameter stays on its line before an object return type, so a second pass agrees", () => {
+    const once = at(80)(
+      "export declare function omega(a: string): { readonly a: ALongTypeNameThatForcesBreaks<(_private: unknown) => A, symbol> }",
+    );
+    expect(once).toBe(
+      [
+        "export declare function omega(a: string): {",
+        "  readonly a: ALongTypeNameThatForcesBreaks<(_private: unknown) => A, symbol>",
+        "}",
+      ].join("\n"),
+    );
+    expect(at(80)(once)).toBe(once);
+  });
+
+  test("keeps the blanks at a line end in a template literal, which are part of its value", () => {
+    const signature = "export declare const t: `a  \nb`";
+    expect(format(signature)).toBe(signature);
+  });
+
+  test("removes the blanks at the end of a string without a closing quote", () => {
+    expect(format("export declare const a: 'abc  \n<")).toBe(
+      "export declare const a: 'abc\n<",
+    );
+  });
+
+  test("always breaks a non-empty interface, class, namespace or enum body", () => {
+    expect(format("export interface A { a: string }")).toBe(
+      "export interface A {\n  a: string\n}",
+    );
+    expect(format("export declare class B { b: string }")).toBe(
+      "export declare class B {\n  b: string\n}",
+    );
+    expect(format("export declare namespace C { const c: string }")).toBe(
+      "export declare namespace C {\n  const c: string\n}",
+    );
+    expect(format("export declare enum D { E = 1 }")).toBe(
+      "export declare enum D {\n  E = 1,\n}",
+    );
+  });
+
+  test("drops the quotes of a property name that is an identifier, but not of a method name", () => {
+    expect(
+      format(
+        "export declare const o: { 'a': A; 'b-c': B; readonly 'd'?: D; 'm'(): void }",
+      ),
+    ).toBe(
+      "export declare const o: { a: A; 'b-c': B; readonly d?: D; 'm'(): void }",
+    );
+  });
+
+  test("keeps the quotes of a name that is not an ES5 identifier, such as one with a letter outside the Basic Multilingual Plane", () => {
+    expect(
+      format(
+        "export declare const o: { '\u{1d518}nicode': A; 'ñandú': B; '1': C }",
+      ),
+    ).toBe(
+      "export declare const o: { '\u{1d518}nicode': A; ñandú: B; '1': C }",
+    );
+  });
+
+  test("puts the members of a union on lines of their own in type arguments that do not fit, and in broken parentheses", () => {
+    expect(
+      at(60)(
+        "export declare const u: Either<AVeryLongTypeName | AnotherVeryLongTypeName | YetAnotherVeryLongTypeName, B>",
+      ),
+    ).toBe(
+      [
+        "export declare const u: Either<",
+        "  | AVeryLongTypeName",
+        "  | AnotherVeryLongTypeName",
+        "  | YetAnotherVeryLongTypeName,",
+        "  B",
+        ">",
+      ].join("\n"),
+    );
+    // `A | A` fits on its line, but the parentheses break with their union.
+    expect(at(34)("export declare const map: (A | A)[]")).toBe(
+      ["export declare const map: (", "  | A", "  | A", ")[]"].join("\n"),
+    );
+  });
+
+  test("prints numbers in lower case, without a `+`, extra zeros or a trailing dot", () => {
+    expect(
+      format(
+        "export declare const n: 0XFF | 1.50 | 1E+5 | .5 | 5. | 0B11 | 10n | 0.0e-05 | .5E10 | 1_000.000 | 5.e3",
+      ),
+    ).toBe(
+      "export declare const n: 0xff | 1.5 | 1e5 | 0.5 | 5 | 0b11 | 10n | 0.0e-5 | 0.5e10 | 1_000.0 | 5e3",
+    );
+  });
+
+  test("keeps a number that follows a word as written, so that it does not grow on each pass", () => {
+    // `a1` and `.5e3`: not valid code. As `0.5e3`, the number would join the word.
+    const signature = "export declare const a: a1.5e3";
+    expect(format(signature)).toBe(signature);
+  });
+
+  test("an indexed access breaks only inside its brackets", () => {
+    expect(
+      at(60)(
+        "export declare const i: Lookup[Pick<AVeryLongTypeName, AnotherVeryLongTypeName | YetAnotherVeryLongTypeName>]",
+      ),
+    ).toBe(
+      [
+        "export declare const i: Lookup[Pick<",
+        "  AVeryLongTypeName,",
+        "  AnotherVeryLongTypeName | YetAnotherVeryLongTypeName",
+        ">]",
+      ].join("\n"),
+    );
+  });
+
+  test("breaks the parameters of a call signature on their own", () => {
+    expect(
+      at(50)(
+        "export interface F { (aaaaaaaaaaaaaaa: string, bbbbbbbbbbbbbbbbbb: number): Promise<void> }",
+      ),
+    ).toBe(
+      [
+        "export interface F {",
+        "  (",
+        "    aaaaaaaaaaaaaaa: string,",
+        "    bbbbbbbbbbbbbbbbbb: number",
+        "  ): Promise<void>",
+        "}",
+      ].join("\n"),
+    );
+  });
+
+  test("the type parameters of a declaration break when `<A>(` and a hugged parameter's start do not fit, and the rest is laid out again", () => {
+    expect(
+      at(80)(
+        "export declare function ALongTypeNameThatForcesBreaks<A>(ALongTypeNameThatForcesBreakss0?: { a: string; b: number }): void",
+      ),
+    ).toBe(
+      [
+        "export declare function ALongTypeNameThatForcesBreaks<",
+        "  A",
+        ">(ALongTypeNameThatForcesBreakss0?: { a: string; b: number }): void",
+      ].join("\n"),
+    );
+  });
+
+  test("in a function type, a hugged parameter breaks with the type parameters", () => {
+    expect(
+      at(80)(
+        "export declare const ALongTypeNameThatForcesBreaks: <A>(ALongTypeNameThatForcesBreaks0?: { a: string; b: number }) => void",
+      ),
+    ).toBe(
+      [
+        "export declare const ALongTypeNameThatForcesBreaks: <",
+        "  A",
+        ">(ALongTypeNameThatForcesBreaks0?: {",
+        "  a: string",
+        "  b: number",
+        "}) => void",
+      ].join("\n"),
+    );
+  });
+
+  test("always breaks a pattern that holds a pattern, unless it is the only parameter", () => {
+    expect(
+      format("export declare function f(x: number, { a: { b } }: O): void"),
+    ).toBe(
+      [
+        "export declare function f(",
+        "  x: number,",
+        "  {",
+        "    a: { b },",
+        "  }: O",
+        "): void",
+      ].join("\n"),
+    );
+    const sole = "export declare function f({ a: { b } }: O): void";
+    expect(format(sole)).toBe(sole);
+  });
+
+  test("a hugged parameter joins an object type or a pattern written over several lines", () => {
+    expect(
+      format("export declare const f: (o: {\n  a: string\n}) => void"),
+    ).toBe("export declare const f: (o: { a: string }) => void");
+    expect(format("export declare const f: ({\n  a,\n  b\n}: O) => void")).toBe(
+      "export declare const f: ({ a, b }: O) => void",
+    );
+  });
+
+  test("keeps a mapped type written over several lines broken", () => {
+    expect(
+      format("export type M = { [K in keyof A]: Foo<\n  A,\n  B\n> }"),
+    ).toBe("export type M = {\n  [K in keyof A]: Foo<A, B>\n}");
+  });
+
+  test("parentheses around a type other than a union never break", () => {
+    expect(
+      at(80)(
+        "export type M = (<A>(aaaaaaaaaaaaaaaaaaaaaa: A, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb: B, ccccccccccccccccccccc: C) => B)[]",
+      ),
+    ).toBe(
+      [
+        "export type M = (<A>(",
+        "  aaaaaaaaaaaaaaaaaaaaaa: A,",
+        "  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb: B,",
+        "  ccccccccccccccccccccc: C",
+        ") => B)[]",
+      ].join("\n"),
+    );
+  });
+
+  test("always breaks an array literal of literals, and a spread in a literal takes a trailing comma", () => {
+    expect(
+      format(
+        "export declare function f(x?: number, c = [{a: 1, b: 2}, {a: 3, b: 4}]): void",
+      ),
+    ).toBe(
+      [
+        "export declare function f(",
+        "  x?: number,",
+        "  c = [",
+        "    { a: 1, b: 2 },",
+        "    { a: 3, b: 4 },",
+        "  ]",
+        "): void",
+      ].join("\n"),
+    );
+    expect(
+      at(80)(
+        "export declare function f(x?: number, c = { ...a, ...b, ...ccccccccccccccccccccccccccccccc, ...ddddddddddddddddddddddddddddddddddddd }): void",
+      ),
+    ).toBe(
+      [
+        "export declare function f(",
+        "  x?: number,",
+        "  c = {",
+        "    ...a,",
+        "    ...b,",
+        "    ...ccccccccccccccccccccccccccccccc,",
+        "    ...ddddddddddddddddddddddddddddddddddddd,",
+        "  }",
+        "): void",
+      ].join("\n"),
+    );
+  });
+
+  test("the computed name of a pattern's property never breaks", () => {
+    expect(
+      at(60)(
+        "export declare function f(x: number, { [aaaaaaaaaaaaaaaa]: bbbbbbbbbbbbbbbbbbbb, cccccccccccccccccc }: O): void",
+      ),
+    ).toBe(
+      [
+        "export declare function f(",
+        "  x: number,",
+        "  {",
+        "    [aaaaaaaaaaaaaaaa]: bbbbbbbbbbbbbbbbbbbb,",
+        "    cccccccccccccccccc,",
+        "  }: O",
+        "): void",
+      ].join("\n"),
+    );
   });
 });
 

@@ -592,9 +592,190 @@ export const parsesCleanly = (source: string): boolean =>
   parseErrors(source).length === 0;
 
 /**
+ * Whether the signature has `{ a: { b } }` or `{ a: [b] }`: an object pattern
+ * with a property whose value is a pattern. Prettier 2 breaks most of these
+ * at any width.
+ */
+export const holdsNestedPattern = (source: string): boolean => {
+  const visit = (node: ts.Node): boolean =>
+    (ts.isBindingElement(node) &&
+      node.propertyName !== undefined &&
+      node.initializer === undefined &&
+      (ts.isObjectBindingPattern(node.name) ||
+        ts.isArrayBindingPattern(node.name))) ||
+    ts.forEachChild(node, visit) === true;
+  return visit(parse(source));
+};
+
+/**
+ * How many brackets of a signature Prettier 2 keeps broken when it reads it
+ * again: an object type or an object literal with a line break after its
+ * `{`, and a mapped type written over several lines.
+ */
+export const keptBroken = (source: string): number => {
+  const file = parse(source);
+  const text = file.getFullText();
+  let count = 0;
+  const visit = (node: ts.Node): void => {
+    const first = ts.isTypeLiteralNode(node)
+      ? node.members[0]
+      : ts.isObjectLiteralExpression(node)
+        ? node.properties[0]
+        : undefined;
+    if (
+      first !== undefined &&
+      text.slice(node.getStart(file), first.getStart(file)).includes("\n")
+    )
+      count += 1;
+    if (ts.isMappedTypeNode(node) && node.getText(file).includes("\n"))
+      count += 1;
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return count;
+};
+
+/** Prettier 2's isSimpleType: a keyword, a literal or a name without type arguments. */
+const isSimpleTypeNode = (node: ts.TypeNode): boolean =>
+  (ts.isTypeReferenceNode(node) && node.typeArguments === undefined) ||
+  ts.isLiteralTypeNode(node) ||
+  ts.isTemplateLiteralTypeNode(node) ||
+  ts.isThisTypeNode(node) ||
+  [
+    ts.SyntaxKind.AnyKeyword,
+    ts.SyntaxKind.BigIntKeyword,
+    ts.SyntaxKind.BooleanKeyword,
+    ts.SyntaxKind.NeverKeyword,
+    ts.SyntaxKind.NumberKeyword,
+    ts.SyntaxKind.ObjectKeyword,
+    ts.SyntaxKind.StringKeyword,
+    ts.SyntaxKind.SymbolKeyword,
+    ts.SyntaxKind.UndefinedKeyword,
+    ts.SyntaxKind.UnknownKeyword,
+    ts.SyntaxKind.VoidKeyword,
+  ].includes(node.kind);
+
+const isObjectTypeNode = (node: ts.Node | undefined): boolean =>
+  node !== undefined &&
+  (ts.isTypeLiteralNode(node) || ts.isMappedTypeNode(node));
+
+const isNullOrVoid = (node: ts.TypeNode): boolean =>
+  node.kind === ts.SyntaxKind.VoidKeyword ||
+  (ts.isLiteralTypeNode(node) &&
+    node.literal.kind === ts.SyntaxKind.NullKeyword);
+
+/** Prettier 2's shouldHugType: a type that `< >` holds with no line breaks. */
+const huggedType = (node: ts.TypeNode): boolean =>
+  isSimpleTypeNode(node) ||
+  isObjectTypeNode(node) ||
+  (ts.isUnionTypeNode(node) &&
+    node.types.filter(isNullOrVoid).length === node.types.length - 1 &&
+    node.types.some((t) => isObjectTypeNode(t) || ts.isTypeReferenceNode(t)));
+
+/** Prettier 2's shouldHugTheOnlyFunctionParameter. */
+const huggedParameter = (
+  parameters: ts.NodeArray<ts.ParameterDeclaration>,
+): boolean => {
+  const [parameter] = parameters;
+  if (parameters.length !== 1 || parameter === undefined) return false;
+  if (parameter.dotDotDotToken !== undefined) return false;
+  const { name, initializer, type } = parameter;
+  if (ts.isObjectBindingPattern(name) || ts.isArrayBindingPattern(name))
+    return (
+      initializer === undefined ||
+      ts.isIdentifier(initializer) ||
+      (ts.isObjectLiteralExpression(initializer) &&
+        initializer.properties.length === 0) ||
+      (ts.isArrayLiteralExpression(initializer) &&
+        initializer.elements.length === 0)
+    );
+  return initializer === undefined && isObjectTypeNode(type);
+};
+
+/**
+ * The lines of a signature that hold a pair of brackets that Prettier 2 can
+ * break: a non-empty object, mapped type, tuple, array or pattern, a list of
+ * parameters that does not hug its only parameter, type parameters, type
+ * arguments other than one hugged type, and a union in parentheses. Both
+ * brackets are on the line. Brackets in a template literal never break.
+ */
+export const breakableLines = (source: string): ReadonlySet<number> => {
+  const file = parse(source);
+  const offset = parsable(source) === source ? 0 : 1;
+  const lineOf = (position: number) =>
+    file.getLineAndCharacterOfPosition(position).line - offset;
+  const lines = new Set<number>();
+  const mark = (start: number, end: number) => {
+    const line = lineOf(start);
+    if (line === lineOf(end)) lines.add(line);
+  };
+  // A node list starts after its opening bracket and ends at its closing one.
+  const markList = (list: ts.NodeArray<ts.Node> | undefined) => {
+    if (list !== undefined && list.length > 0) mark(list.pos - 1, list.end);
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isTemplateLiteralTypeNode(node) || ts.isTemplateExpression(node))
+      return;
+    if (
+      (ts.isTypeLiteralNode(node) && node.members.length > 0) ||
+      ts.isMappedTypeNode(node) ||
+      (ts.isTupleTypeNode(node) && node.elements.length > 0) ||
+      (ts.isObjectLiteralExpression(node) && node.properties.length > 0) ||
+      (ts.isArrayLiteralExpression(node) && node.elements.length > 0) ||
+      (ts.isObjectBindingPattern(node) && node.elements.length > 0) ||
+      (ts.isArrayBindingPattern(node) && node.elements.length > 0) ||
+      (ts.isUnionTypeNode(node) && ts.isParenthesizedTypeNode(node.parent))
+    )
+      mark(node.getStart(file), node.getEnd());
+    if (
+      ts.isFunctionLike(node) &&
+      !ts.isIndexSignatureDeclaration(node) &&
+      !huggedParameter(node.parameters)
+    )
+      markList(node.parameters);
+    if ("typeParameters" in node)
+      markList(node.typeParameters as ts.NodeArray<ts.Node> | undefined);
+    if ("typeArguments" in node) {
+      const typeArguments = node.typeArguments as
+        ts.NodeArray<ts.TypeNode> | undefined;
+      const [only] = typeArguments ?? [];
+      if (!(
+        typeArguments?.length === 1 &&
+        only !== undefined &&
+        huggedType(only)
+      ))
+        markList(typeArguments);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return lines;
+};
+
+/** A property name written as a string: `'a'` in `{ 'a': A }` names `a`, as an identifier does. */
+const isQuotedPropertyName = (node: ts.Node): boolean => {
+  const parent = node.parent as ts.Node | undefined;
+  return (
+    ts.isStringLiteral(node) &&
+    parent !== undefined &&
+    (ts.isPropertySignature(parent) ||
+      ts.isPropertyAssignment(parent) ||
+      ts.isBindingElement(parent)) &&
+    (ts.isBindingElement(parent) ? parent.propertyName : parent.name) === node
+  );
+};
+
+/** The value of a numeric literal: `0x1F`, `31` and `31.0` are the same. */
+const numericValue = (node: ts.NumericLiteral | ts.BigIntLiteral): string =>
+  ts.isBigIntLiteral(node)
+    ? `${BigInt(node.text.slice(0, -1))}n`
+    : String(Number(node.text));
+
+/**
  * The syntax tree TypeScript reads from a signature, as text: node kinds,
  * names and literal values, without parentheses around types, trivia,
- * separators or quote style. Two signatures with the same shape mean the same.
+ * separators or quote style. A quoted property name is a name, and a number
+ * is its value. Two signatures with the same shape mean the same.
  */
 export const shape = (source: string): string => {
   const parts: Array<string> = [];
@@ -603,9 +784,15 @@ export const shape = (source: string): string => {
       visit(node.type);
       return;
     }
+    if (isQuotedPropertyName(node)) {
+      parts.push(`Identifier =${(node as ts.StringLiteral).text} ( )`);
+      return;
+    }
     parts.push(ts.SyntaxKind[node.kind]);
     if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node))
       parts.push(`=${node.text}`);
+    else if (ts.isNumericLiteral(node) || ts.isBigIntLiteral(node))
+      parts.push(`=${numericValue(node)}`);
     else if (ts.isLiteralExpression(node) || ts.isTemplateLiteralToken(node))
       parts.push(`=${JSON.stringify(node.text)}`);
     parts.push("(");

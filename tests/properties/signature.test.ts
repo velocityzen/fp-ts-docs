@@ -3,20 +3,31 @@ import * as hegel from "@hegeldev/hegel";
 import * as gs from "@hegeldev/hegel/generators";
 import { expect, test } from "vitest";
 import { formatSignature, requote } from "../../src/signature.ts";
-import { type Token, tokens } from "../../src/tokens.ts";
+import { tokens } from "../../src/tokens.ts";
 import {
   anyText,
+  breakableLines,
   chance,
   count,
+  holdsNestedPattern,
+  identifier,
+  keptBroken,
   parseErrors,
   parsesCleanly,
   pick,
   shape,
   signature,
+  typeExpression,
 } from "./support.ts";
 
 const options = (tc: hegel.TestCase, minWidth = 40) => ({
   printWidth: tc.draw(gs.integers({ minValue: minWidth, maxValue: 140 })),
+  singleQuote: tc.draw(gs.booleans()),
+});
+
+/** Widths that most signatures of the layout properties do not fit. */
+const narrow = (tc: hegel.TestCase) => ({
+  printWidth: tc.draw(gs.integers({ minValue: 20, maxValue: 60 })),
   singleQuote: tc.draw(gs.booleans()),
 });
 
@@ -49,10 +60,11 @@ test("formatting never changes what a signature means", () => {
   });
 });
 
-test("formatting any text never throws, and keeps every character but blanks, separators and quotes", () => {
+test("formatting any text never throws, and keeps every character but blanks, separators, quotes and zeros", () => {
   hegel.test((tc) => {
     const source = anyText(tc, 400);
-    const kept = (text: string) => text.replace(/[\s;,|'"]/g, "");
+    // A number can gain a zero: Prettier prints `.5` as `0.5`.
+    const kept = (text: string) => text.replace(/[\s;,|'"0]/g, "");
     expect(
       kept(formatSignature(options(tc))(source)).length,
     ).toBeLessThanOrEqual(kept(source).length + 2);
@@ -71,25 +83,37 @@ test("formatting gives the same text for LF and CRLF line ends", () => {
   });
 });
 
-test("formatted text has LF line ends and no blanks at a line end", () => {
+/** The text with each template literal replaced by `T`: blanks inside one are part of its value. */
+const outsideTemplates = (text: string): string =>
+  tokens(text)
+    .map((t) => (t.kind === "template" ? "T" : t.text))
+    .join("");
+
+test("formatted text has LF line ends and no blanks at a line end, outside template literals", () => {
   hegel.test((tc) => {
     const source = lfText(tc).replace(/\n/g, () =>
       pick(tc, ["\n", "\r\n", "\r"]),
     );
     const formatted = formatSignature(options(tc))(source);
     tc.note(JSON.stringify(formatted));
-    // Any CR, or a blank of the tokenizer before an LF or the end.
-    expect(formatted).not.toMatch(/\r|[ \t\v\f\u00a0\ufeff](\n|$)/);
+    expect(formatted).not.toContain("\r");
+    // A blank of the tokenizer before an LF or the end.
+    expect(outsideTemplates(formatted)).not.toMatch(
+      /[ \t\v\f\u00a0\ufeff](\n|$)/,
+    );
   });
 });
 
-test("formatting is idempotent, unless it expanded an object type", () => {
+test("formatting twice gives the same text as formatting once, unless the first pass broke a bracket that stays broken", () => {
   hegel.test((tc) => {
     const format = formatSignature(options(tc));
-    const once = format(signature(tc));
-    // An object type written over several lines stays expanded, as in Prettier,
-    // so a second pass may keep a parameter list flat that the first one broke.
-    tc.assume(!once.includes("{\n"));
+    const source = signature(tc);
+    const once = format(source);
+    tc.note(once);
+    // Prettier 2 keeps an object type broken once its `{` ends a line, and a
+    // mapped type once it spans lines. When the first pass breaks one, the
+    // second pass reads a forced break, and Prettier 2 changes its layout too.
+    tc.assume(keptBroken(once) <= keptBroken(source));
     expect(format(once)).toBe(once);
   });
 });
@@ -102,11 +126,16 @@ test("formatting settles after a second pass", () => {
   });
 });
 
-test("a signature that fits stays on one line", () => {
+test("a signature that fits stays on one line, unless it has a class body or a nested pattern", () => {
   hegel.test((tc) => {
     const source = signature(tc);
+    // Prettier always breaks the body of a class, and a pattern that holds a pattern.
     tc.assume(
-      !source.includes("\n") && !source.includes("/*") && source.length < 900,
+      !source.includes("\n") &&
+        !source.includes("/*") &&
+        !/^export declare (abstract )?class /.test(source) &&
+        source.length < 900 &&
+        !holdsNestedPattern(source),
     );
     const format = formatSignature({ printWidth: 1000, singleQuote: true });
     expect(format(source)).not.toContain("\n");
@@ -117,32 +146,382 @@ test("lines fit when the signature can break enough", () => {
   hegel.test((tc) => {
     const source = signature(tc);
     // A signature with comments keeps the layout it was written with.
-    tc.assume(!source.includes("/*") && !source.includes("//"));
+    tc.assume(
+      parsesCleanly(source) && !source.includes("/*") && !source.includes("//"),
+    );
     const printWidth = tc.draw(gs.integers({ minValue: 80, maxValue: 140 }));
-    const lines = formatSignature({
+    const formatted = formatSignature({
       printWidth,
       singleQuote: tc.draw(gs.booleans()),
-    })(source).split("\n");
-    // A line can only stay long when it holds no bracket left to break: no
-    // opening bracket followed by something other than its closing one. A
-    // bracket that hugs a lone object or tuple, as in `Readonly<{`, breaks
-    // with it: only opening `{` and `[` follow it to the end of the line.
-    const breakable = (text: string) => {
-      const significant = tokens(text).filter(
-        (t) => t.kind !== "whitespace" && t.kind !== "newline",
-      );
-      const opens = (t: Token | undefined, brackets: ReadonlyArray<string>) =>
-        t?.kind === "punctuation" && brackets.includes(t.text);
-      return significant.some(
-        (t, i) =>
-          opens(t, ["(", "<", "[", "{"]) &&
-          !opens(significant[i + 1], [")", ">", "]", "}"]) &&
-          !significant.slice(i + 1).every((next) => opens(next, ["{", "["])),
-      );
-    };
-    for (const line of lines) {
-      if (line.length > printWidth) expect(breakable(line), line).toBe(false);
+    })(source);
+    tc.note(formatted);
+    // A line can only stay long when it holds no pair of brackets that
+    // Prettier 2 can break. `A[K]`, `Option<A>`, `Readonly<{`, `({` and the
+    // parentheses around a type other than a union never break.
+    const breakable = breakableLines(formatted);
+    formatted.split("\n").forEach((line, k) => {
+      if (line.length > printWidth) expect(breakable.has(k), line).toBe(false);
+    });
+  });
+});
+
+// -------------------------------------------------------------------------------------
+// layout as in Prettier 2
+// -------------------------------------------------------------------------------------
+
+/** A type without brackets or parentheses, so that a property can find the one bracket it is about. */
+const plainType = (tc: hegel.TestCase): string =>
+  pick(tc, [
+    "A",
+    "string",
+    "'a'",
+    '"b"',
+    "1",
+    "null",
+    "A | B",
+    "keyof A",
+    "typeof x",
+    identifier(tc),
+  ]);
+
+/** A non-empty object type of plain members, on one line. */
+const plainObject = (tc: hegel.TestCase): string =>
+  `{ ${Array.from(
+    { length: count(tc, 1, 3) },
+    (_, i) => `${identifier(tc)}${i}${pick(tc, ["", "?"])}: ${plainType(tc)}`,
+  ).join(pick(tc, ["; ", ", "]))} }`;
+
+/** Any type expression without comments: a comment keeps the written layout. */
+const uncommentedType = (tc: hegel.TestCase, depth: number): string => {
+  const type = typeExpression(tc, depth);
+  tc.assume(!type.includes("/*"));
+  return type;
+};
+
+test("a lone tuple type argument and a tuple of one object do not hug their brackets", () => {
+  hegel.test((tc) => {
+    const tuple = chance(tc)
+      ? `[${plainObject(tc)}]`
+      : `[${Array.from({ length: count(tc, 1, 3) }, () => uncommentedType(tc, 2)).join(", ")}]`;
+    const source = `export declare const ${identifier(tc)}: ${identifier(tc)}<${tuple}>`;
+    tc.assume(parsesCleanly(source));
+    const formatted = formatSignature(narrow(tc))(source);
+    tc.note(formatted);
+    // Prettier 2 hugs only a lone object type argument: `<{`. The `[` of an
+    // indexed access `A[{` never breaks: it follows a name, a literal or a
+    // bracket.
+    expect(formatted).not.toMatch(
+      /(<\[|(?<![\p{ID_Continue}$)\]>"'`])\[\{)\n/u,
+    );
+  });
+});
+
+test("a lone simple type argument never breaks", () => {
+  hegel.test((tc) => {
+    const simple = pick(tc, [
+      "A",
+      "string",
+      "null",
+      "undefined",
+      "this",
+      "true",
+      "'a'",
+      '"b"',
+      "1",
+      "-1",
+      "10n",
+      "A.B.C",
+      "`a${B}`",
+      identifier(tc),
+    ]);
+    const before = chance(tc) ? `${uncommentedType(tc, 1)} & ` : "";
+    const source = `export declare const ${identifier(tc)}: ${before}Target<${simple}>`;
+    tc.assume(parsesCleanly(source));
+    const formatted = formatSignature(narrow(tc))(source);
+    tc.note(formatted);
+    const unquoted = (text: string) => text.replace(/["']/g, "");
+    expect(unquoted(formatted)).toContain(`Target<${unquoted(simple)}>`);
+  });
+});
+
+test("a sole parameter with an object type, or a sole destructuring pattern, hugs its `(`", () => {
+  hegel.test((tc) => {
+    const names = Array.from(
+      { length: count(tc, 1, 4) },
+      (_, i) => `${identifier(tc)}${i}`,
+    );
+    const pattern = chance(tc)
+      ? `{ ${names.join(", ")} }`
+      : `[${names.join(", ")}]`;
+    const parameter = pick(tc, [
+      `${identifier(tc)}${pick(tc, ["", "?"])}: ${plainObject(tc)}`,
+      `this: ${plainObject(tc)}`,
+      `${pattern}${pick(tc, ["", "?"])}: ${chance(tc) ? plainObject(tc) : plainType(tc)}`,
+      pattern,
+      `${pattern} = ${pick(tc, ["x", "{}", "[]"])}`,
+    ]);
+    const name = identifier(tc);
+    const source = chance(tc)
+      ? `export declare const ${name}: (${parameter}) => ${plainType(tc)}`
+      : `export declare function ${name}(${parameter}): ${plainType(tc)}`;
+    tc.assume(parsesCleanly(source));
+    const formatted = formatSignature(narrow(tc))(source);
+    tc.note(formatted);
+    // The only `(` is the parameter list's: its parameter starts on its line.
+    expect(formatted).not.toContain("(\n");
+  });
+});
+
+test("a lone object type argument with `null` or `void` beside it hugs its `<`, as in Prettier 2", () => {
+  hegel.test((tc) => {
+    const members = Array.from({ length: count(tc, 1, 2) }, () =>
+      pick(tc, ["null", "void"]),
+    );
+    members.splice(count(tc, 0, members.length), 0, plainObject(tc));
+    const source = `export declare const ${identifier(tc)}: ${identifier(tc)}<${members.join(" | ")}>`;
+    const formatted = formatSignature(narrow(tc))(source);
+    tc.note(formatted);
+    // `keyof A` and `A | B` hold no `<`: the only one is the type argument list's.
+    expect(formatted).not.toContain("<\n");
+  });
+});
+
+test("a union type argument, or a parenthesized union, that does not fit puts each member on a line of its own", () => {
+  hegel.test((tc) => {
+    const union = Array.from({ length: count(tc, 2, 4) }, () =>
+      identifier(tc),
+    ).join(" | ");
+    const type = pick(tc, [
+      `Target<${union}>`,
+      `Target<${union}, ${identifier(tc)}>`,
+      `Target<${identifier(tc)}, ${union}>`,
+      `(${union})[]`,
+    ]);
+    const { printWidth, singleQuote } = narrow(tc);
+    const formatted = formatSignature({ printWidth, singleQuote })(
+      `export declare const ${identifier(tc)}: ${type}`,
+    );
+    tc.note(formatted);
+    // A union stays on one line only when it fits. A line of its own starts with `| `.
+    for (const line of formatted.split("\n")) {
+      if (line.trim().replace(/^\| /, "").includes(" | "))
+        expect(line.length, line).toBeLessThanOrEqual(printWidth);
     }
+  });
+});
+
+test("an indexed access type never breaks its brackets", () => {
+  hegel.test((tc) => {
+    const index = pick(tc, [
+      "K",
+      "number",
+      "'a'",
+      "keyof A",
+      "'a' | 'b'",
+      identifier(tc),
+    ]);
+    const source = `export type ${identifier(tc)} = ${identifier(tc)}[${index}]${pick(tc, ["", "[]", "[K]"])}`;
+    const formatted = formatSignature(narrow(tc))(source);
+    tc.note(formatted);
+    // A `[` right after a name or a bracket opens an indexed access.
+    expect(formatted).not.toMatch(/[\p{L}\p{N}_$)\]>'"]\[\n/u);
+  });
+});
+
+test("a non-empty interface, class, namespace or enum body breaks", () => {
+  hegel.test((tc) => {
+    const name = identifier(tc);
+    const members = Array.from(
+      { length: count(tc, 1, 3) },
+      (_, i) => `${identifier(tc)}${i}: ${plainType(tc)}`,
+    );
+    const source = pick(tc, [
+      `export interface ${name} { ${members.join("; ")} }`,
+      `export declare ${pick(tc, ["", "abstract "])}class ${name} { constructor(${members.join(", ")}) }`,
+      `export declare namespace ${name} { const x: ${plainType(tc)}; type Y = ${plainType(tc)} }`,
+      `export declare ${pick(tc, ["", "const "])}enum ${name} { ${members.map((_, i) => `${identifier(tc)}${i}`).join(", ")} }`,
+    ]);
+    tc.assume(parsesCleanly(source));
+    const formatted = formatSignature(options(tc))(source);
+    tc.note(formatted);
+    expect(formatted).toMatch(/\{\n[^]*\n\}$/);
+  });
+});
+
+test("a broken enum body, destructuring pattern or object literal has a comma after its last item", () => {
+  hegel.test((tc) => {
+    const names = Array.from(
+      { length: count(tc, 1, 4) },
+      (_, i) => `${identifier(tc)}${i}`,
+    );
+    const rest = chance(tc) ? [`...${identifier(tc)}`] : [];
+    const items = [...names, ...rest].join(", ");
+    const source = pick(tc, [
+      `export declare enum ${identifier(tc)} { ${items.replace("...", "")} }`,
+      `export declare function ${identifier(tc)}({ ${items} }: ${plainType(tc)}): void`,
+      `export declare function ${identifier(tc)}([${items}]: ${plainType(tc)}): void`,
+      `export declare function ${identifier(tc)}(${identifier(tc)} = { ${names.map((n) => `${n}: 1`).join(", ")} }): void`,
+    ]);
+    tc.assume(parsesCleanly(source));
+    const formatted = formatSignature(narrow(tc))(source);
+    tc.note(formatted);
+    const lines = formatted.split("\n");
+    lines.forEach((line, i) => {
+      // A line that closes a broken pattern, literal or body: the item before
+      // it ends with a comma, unless it is a rest element.
+      const previous = lines[i - 1]?.trim() ?? "";
+      if (/^[}\]]/.test(line.trim()) && i > 0 && !previous.startsWith("..."))
+        expect(previous, formatted).toMatch(/,$/);
+    });
+  });
+});
+
+/**
+ * Whether a property name can stand without quotes: an ES5 identifier name
+ * without escapes, so no letter outside the Basic Multilingual Plane.
+ */
+const isIdentifierName = (name: string): boolean =>
+  /^[$_\p{ID_Start}][$\u{200c}\u{200d}\p{ID_Continue}]*$/u.test(name) &&
+  !/[\u{10000}-\u{10ffff}]/u.test(name);
+
+test("a quoted property name loses its quotes where Prettier 2 drops them", () => {
+  hegel.test((tc) => {
+    const keys = Array.from({ length: count(tc, 1, 3) }, () =>
+      pick(tc, [
+        "a",
+        "café",
+        "constructor",
+        "$x",
+        "_",
+        "b-c",
+        "1",
+        "1a",
+        "",
+        "a b",
+        "\\u0061",
+        "é",
+        "ǅ",
+        "\u{1d518}nicode",
+      ]),
+    );
+    const quote = () => pick(tc, ["'", '"']);
+    const quoted = keys.map((key) => {
+      const q = quote();
+      return `${q}${key}${q}`;
+    });
+    const name = identifier(tc);
+    // Property signatures, destructuring patterns and object literals drop
+    // quotes. Class properties, methods and enum members keep them.
+    const [source, drops] = pick(tc, [
+      [
+        `export type ${name} = { ${quoted.map((k, i) => `${pick(tc, ["", "readonly "])}${k}${pick(tc, ["", "?"])}: A${i}`).join("; ")} }`,
+        true,
+      ],
+      [
+        `export interface ${name} {\n${quoted.map((k, i) => `  ${k}: A${i}`).join("\n")}\n}`,
+        true,
+      ],
+      [
+        `export declare function ${name}({ ${quoted.map((k, i) => `${k}: a${i}`).join(", ")} }: A): void`,
+        true,
+      ],
+      [
+        `export declare function ${name}(a = { ${quoted.map((k, i) => `${k}: ${i}`).join(", ")} }): void`,
+        true,
+      ],
+      [
+        `export type ${name} = { ${quoted.map((k, i) => `${k}(): A${i}`).join("; ")} }`,
+        false,
+      ],
+      [
+        `export declare class ${name} {\n${quoted.map((k, i) => `  ${k}: A${i}`).join("\n")}\n}`,
+        false,
+      ],
+      [
+        `export declare enum ${name} {\n${quoted.map((k, i) => `  ${k} = ${i}`).join(",\n")}\n}`,
+        false,
+      ],
+    ] as const);
+    const formatted = formatSignature(options(tc))(source);
+    tc.note(formatted);
+    const strings = tokens(formatted)
+      .filter((t) => t.kind === "string")
+      .map((t) => t.text.slice(1, -1));
+    for (const key of keys) {
+      const unquoted = drops && isIdentifierName(key) && !key.includes("\\");
+      expect(strings.includes(key), key).toBe(!unquoted);
+    }
+  });
+});
+
+/** The value of a numeric literal: a number, or a bigint with its `n`. */
+const numericValue = (literal: string): string => {
+  const text = literal.replace(/_/g, "");
+  return text.endsWith("n")
+    ? `${BigInt(text.slice(0, -1))}n`
+    : String(Number(text));
+};
+
+test("a number prints in lower case, without a plus sign, leading exponent zeros or trailing zeros", () => {
+  hegel.test((tc) => {
+    const literals = Array.from({ length: count(tc, 1, 3) }, () =>
+      pick(tc, [
+        "0X1F",
+        "0x1f",
+        "0B101",
+        "0O17",
+        "0XFFn",
+        "1E3",
+        "1e+3",
+        "1E-07",
+        "1.50",
+        "1.00",
+        "1.0",
+        "1.",
+        ".5",
+        "0.50e10",
+        "1_000.10",
+        "10n",
+      ]),
+    );
+    const name = identifier(tc);
+    const source = pick(tc, [
+      `export type ${name} = ${literals.join(" | ")}`,
+      `export declare const ${name}: A<${literals.join(", ")}>`,
+      `export declare enum ${name} {\n${literals.map((l, i) => `  A${i} = ${l}`).join(",\n")}\n}`,
+    ]);
+    tc.assume(parsesCleanly(source));
+    const formatted = formatSignature(options(tc))(source);
+    tc.note(formatted);
+    const printed = tokens(formatted)
+      .filter((t) => t.kind === "number")
+      .map((t) => t.text);
+    expect(printed.map(numericValue)).toEqual(literals.map(numericValue));
+    for (const number of printed) {
+      expect(number).toBe(number.toLowerCase());
+      expect(number).not.toMatch(/^\.|e\+|e-?0\d|\.(e|n|$)|\.\d+0(e|$)/);
+    }
+  });
+});
+
+test("formatting keeps the blanks before a line break inside a template literal", () => {
+  hegel.test((tc) => {
+    const template = `\`${pick(tc, ["a", "", "é😀", "${A}"])}${pick(tc, [" ", "  ", "\t", "\u{a0}"])}\n${pick(tc, ["b", "", " "])}\``;
+    const name = identifier(tc);
+    const source = pick(tc, [
+      `export type ${name} = ${template}`,
+      `export type ${name} = /* note */ ${template}`,
+      `export declare const ${name}: A<${template}, ${identifier(tc)}>`,
+      `export interface ${name} {\n  a: ${template}\n}`,
+      `export interface ${name} {\n  // note\n  a: ${template}\n}`,
+    ]);
+    const formatted = formatSignature(options(tc))(source);
+    tc.note(formatted);
+    const templates = (text: string) =>
+      tokens(text)
+        .filter((t) => t.kind === "template")
+        .map((t) => t.text);
+    expect(templates(formatted)).toEqual(templates(source));
   });
 });
 

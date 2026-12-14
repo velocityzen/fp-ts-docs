@@ -152,7 +152,9 @@ A box around a `Maybe`.
 **Signature**
 
 ```ts
-export declare class Box<A> { constructor(readonly value: Maybe<A>) }
+export declare class Box<A> {
+  constructor(readonly value: Maybe<A>)
+}
 ```
 
 **Example**
