@@ -195,17 +195,32 @@ const unqualified =
   (name, qualifier) =>
     qualifier === undefined ? link(name) : O.none;
 
-const prose = (markdown: string, headingOffset: number, link?: Link): string =>
+/** Where a relative link target in the Markdown of a page points. */
+type Relative = (url: string) => string;
+
+/** A `.md` page of the site is the `.html` page next to it. */
+const sitePage: Relative = (url) => url.replace(/\.md(#|$)/, ".html$1");
+
+/** A URL with a scheme, a `#fragment`, or a path from the root. */
+const NOT_RELATIVE = /^[a-z][a-z\d+.-]*:|^#|^\//i;
+
+/**
+ * Markdown as HTML. Each relative target of a link or an image goes through
+ * `relative`. A link in code is text, so it stays as it is.
+ */
+const prose = (
+  markdown: string,
+  headingOffset: number,
+  link?: Link,
+  relative: Relative = sitePage,
+): string =>
   `<div class="prose">${markdownToHtml(markdown, {
     headingOffset,
     code: (source, language) =>
       isTypeScript(language)
         ? highlight(source, link === undefined ? {} : { link })
         : escapeHtml(source),
-    href: (url) =>
-      /^[a-z][a-z\d+.-]*:|^#|^\//i.test(url)
-        ? url
-        : url.replace(/\.md(#|$)/, ".html$1"),
+    href: (url) => (NOT_RELATIVE.test(url) ? url : relative(url)),
   })}</div>`;
 
 const codeBlock = (code: string, className: string, link?: Link): string =>
@@ -517,25 +532,38 @@ const modulesIndex = (s: Site): string => {
   });
 };
 
+/**
+ * The Markdown after Jekyll's front matter: a `---` line at the start, up to
+ * the next `---` line. Empty front matter is two `---` lines.
+ */
 const stripFrontMatter = (markdown: string): string =>
-  markdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
+  markdown.replace(
+    /^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)??---[ \t]*(?:\r?\n|$)/,
+    "",
+  );
 
-const homePage = (s: Site, markdown: O.Option<string>): string =>
+/** The Markdown of the home page, and where its relative links point. */
+interface Home {
+  readonly markdown: string;
+  readonly relative: Relative;
+}
+
+const homePage = (s: Site, home: O.Option<Home>): string =>
   layout(s, {
     title: s.config.projectName,
     description: pipe(
-      markdown,
-      O.map(firstSentence),
+      home,
+      O.map(({ markdown }) => firstSentence(markdown)),
       O.getOrElse(() => `${s.config.projectName} documentation`),
     ),
     path: "index.html",
     current: O.none,
     content: pipe(
-      markdown,
+      home,
       O.match(
         () =>
           `<header class="module-header"><h1>${escapeHtml(s.config.projectName)}</h1></header>`,
-        (text) => prose(text, 1),
+        ({ markdown, relative }) => prose(markdown, 1, undefined, relative),
       ),
     ),
     toc: "",
@@ -643,39 +671,38 @@ const readOptional =
       ),
     );
 
-/** The home page's Markdown: `docs/index.md` when it says more than its front matter, else the README. */
-const homeMarkdown: RTE.ReaderTaskEither<
-  Environment,
-  string,
-  O.Option<string>
-> = (env) =>
+/**
+ * The home page: `docs/index.md` when it says more than its front matter,
+ * else the README. The links of the README are relative to the package in the
+ * repository, so with a source URL they point there.
+ */
+const homeSource: RTE.ReaderTaskEither<Environment, string, O.Option<Home>> = (
+  env,
+) =>
   pipe(
     readOptional(NodePath.resolve(env.cwd, env.config.outDir, "index.md"))(env),
     TE.map(O.map(stripFrontMatter)),
     TE.map(O.filter((text) => text.trim() !== "")),
-    TE.chain((index) =>
-      O.isSome(index)
-        ? TE.right(index)
-        : pipe(
+    TE.chain(
+      O.match(
+        () =>
+          pipe(
             readOptional(NodePath.join(env.cwd, "README.md"))(env),
             TE.map(
-              O.map((readme) =>
-                pipe(
+              O.map((markdown): Home => ({
+                markdown,
+                relative: pipe(
                   env.config.sourceUrl,
                   O.match(
-                    () => readme,
-                    // README links are relative to the repository, not to the site.
-                    (base) =>
-                      readme.replace(
-                        /(\]\()(?![a-z][a-z\d+.-]*:|#|\/)(?:\.\/)?([^)\s]+)/gi,
-                        (_m, open: string, url: string) =>
-                          `${open}${base}${url}`,
-                      ),
+                    () => sitePage,
+                    (base) => (url) => `${base}${url.replace(/^\.\//, "")}`,
                   ),
                 ),
-              ),
+              })),
             ),
           ),
+        (markdown) => TE.right(O.some<Home>({ markdown, relative: sitePage })),
+      ),
     ),
   );
 
@@ -702,7 +729,7 @@ export const renderer: Renderer = {
         ),
       ),
       TE.bindTo("assets"),
-      TE.bind("home", () => homeMarkdown(env)),
+      TE.bind("home", () => homeSource(env)),
       TE.map(({ assets, home }) => ({
         clean: [
           NodePath.posix.join(

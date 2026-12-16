@@ -1,7 +1,10 @@
 import * as fs from "node:fs";
 import * as NodePath from "node:path";
 import { beforeAll, describe, expect, test } from "vitest";
+import * as Config from "../src/config.ts";
+import { nodeFileSystem } from "../src/file-system.ts";
 import * as Html from "../src/html.ts";
+import { memoryLogger } from "../src/logger.ts";
 import {
   environment,
   parseFixture,
@@ -106,6 +109,120 @@ describe("renderer", () => {
         "utf8",
       ),
     );
+  });
+});
+
+/** The home page of a package with these files, and no modules. */
+const homePage = async (
+  files: Readonly<Record<string, string>>,
+  pkg: Config.PackageJson = { name: "p", repository: "acme/lib" },
+): Promise<string> => {
+  const cwd = temporaryDirectory();
+  for (const [path, content] of Object.entries(files)) {
+    fs.mkdirSync(NodePath.dirname(NodePath.join(cwd, path)), {
+      recursive: true,
+    });
+    fs.writeFileSync(NodePath.join(cwd, path), content);
+  }
+  const rendered = right(
+    await Html.renderer.render([])({
+      cwd,
+      fileSystem: nodeFileSystem,
+      logger: memoryLogger(),
+      config: Config.resolve(Config.getDefaultConfig(pkg), {
+        outputs: ["html"],
+      }),
+    })(),
+  );
+  const index = NodePath.join(cwd, "docs", "index.html");
+  return rendered.files.find((file) => file.path === index)?.content ?? "";
+};
+
+describe("home page", () => {
+  const SOURCE = "https://github.com/acme/lib/blob/HEAD/";
+
+  test("README links and images point at the repository, also through a reference or in angle brackets", async () => {
+    const page = await homePage({
+      "README.md": [
+        "# lib",
+        "",
+        "[guide](./docs/guide.md) ![logo](logo.png) [spaced](<my file.md>) [ref][r] ![badge][b]",
+        "",
+        '[r]: docs/ref.md "Reference"',
+        "[b]: ./badge.svg",
+      ].join("\n"),
+    });
+    for (const attribute of [
+      `href="${SOURCE}docs/guide.md"`,
+      `src="${SOURCE}logo.png"`,
+      `href="${SOURCE}my file.md"`,
+      `href="${SOURCE}docs/ref.md" title="Reference"`,
+      `src="${SOURCE}badge.svg"`,
+    ]) {
+      expect(page).toContain(attribute);
+    }
+  });
+
+  test("README links in code stay as they are", async () => {
+    const page = await homePage({
+      "README.md": ["`[a](a.md)`", "", "```", "[b](b.md)", "```"].join("\n"),
+    });
+    // A block without a language is highlighted as TypeScript, in spans.
+    const text = page.replace(/<[^>]*>/g, "");
+    expect(text).toContain("[a](a.md)");
+    expect(text).toContain("[b](b.md)");
+    expect(page).not.toContain(SOURCE);
+  });
+
+  test("README links with a scheme, a #fragment or a path from the root stay as they are", async () => {
+    const page = await homePage({
+      "README.md": "[a](https://example.com/a.md) [b](#usage) [c](/c.md)",
+    });
+    for (const attribute of [
+      'href="https://example.com/a.md"',
+      'href="#usage"',
+      'href="/c.md"',
+    ]) {
+      expect(page).toContain(attribute);
+    }
+  });
+
+  test("without a source URL, README links go to the pages of the site", async () => {
+    const page = await homePage(
+      { "README.md": "[a](./a.md#x)" },
+      { name: "p" },
+    );
+    expect(page).toContain('href="./a.html#x"');
+  });
+
+  test("links in docs/index.md go to the pages of the site", async () => {
+    const page = await homePage({
+      "docs/index.md": "---\ntitle: Home\n---\n[other](./other.md#x)",
+      "README.md": "[readme](readme.md)",
+    });
+    expect(page).toContain('href="./other.html#x"');
+    expect(page).not.toContain("readme.md");
+  });
+
+  test("a docs/index.md with only front matter, empty or not, gives the README", async () => {
+    for (const index of [
+      "---\n---\n",
+      "---\r\n---",
+      "---\ntitle: Home\n---\n\n",
+    ]) {
+      expect(
+        await homePage({ "docs/index.md": index, "README.md": "Readme text." }),
+        JSON.stringify(index),
+      ).toContain("Readme text.");
+    }
+  });
+
+  test("front matter ends at its first closing line", async () => {
+    const page = await homePage({
+      "docs/index.md": "---\n---\nIndex text.\n\n---\n\nMore text.",
+    });
+    expect(page).toContain("Index text.");
+    expect(page).toContain("More text.");
   });
 });
 
