@@ -38,16 +38,26 @@ test("highlighting only adds markup: its text is the source", () => {
   });
 });
 
-test("links only add markup, and a qualifier is text of the source", () => {
+test("links only add markup: the text of the highlighted source with links is the source", () => {
   hegel.test((tc) => {
     const source = anyText(tc);
     const html = highlight(source, {
-      link: (name, qualifier) => {
-        expect(source).toContain(name);
-        if (qualifier !== undefined) expect(source).toContain(qualifier);
-        return O.some(`#${qualifier ?? ""}.${name}`);
-      },
+      link: (name, qualifier) => O.some(`#${qualifier ?? ""}.${name}`),
     });
     expect(decode(html)).toBe(source);
+  });
+});
+
+test("the names and qualifiers that the highlighter links are text of the source", () => {
+  hegel.test((tc) => {
+    const source = anyText(tc);
+    const linked: Array<string> = [];
+    highlight(source, {
+      link: (name, qualifier) => {
+        linked.push(name, ...(qualifier === undefined ? [] : [qualifier]));
+        return O.none;
+      },
+    });
+    expect(linked.filter((text) => !source.includes(text))).toEqual([]);
   });
 });

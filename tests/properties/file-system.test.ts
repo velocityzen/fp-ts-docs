@@ -35,11 +35,9 @@ const GLOBS = [
   "**",
 ];
 
-/** A path segment: a usual one, or any text without `/` and line ends. */
+/** A path segment: a usual one, or any text without `/`, and without `\`, which separates segments on Windows. */
 const segment = (tc: hegel.TestCase): string =>
-  chance(tc)
-    ? pick(tc, SEGMENTS)
-    : soup(tc, 4).replace(/[/\\\n\r\u2028\u2029]/g, "") || "x";
+  chance(tc) ? pick(tc, SEGMENTS) : soup(tc, 4).replace(/[/\\]/g, "") || "x";
 
 /** A relative path of 1 to 4 segments. */
 const path = (tc: hegel.TestCase): string =>

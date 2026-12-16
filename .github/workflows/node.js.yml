@@ -29,6 +29,12 @@ jobs:
       - run: npm run build
       - run: npm run check:package
       - run: npm test
+      # A short run of the fuzzers, on one Node version. The nightly
+      # workflow runs them with many more cases.
+      - run: npm run test:fuzz
+        if: matrix.node-version == '24.x'
+        env:
+          FUZZ_CASES: 30
       # fp-ts-docs documents itself: the run must pass its own checks, and the
       # committed site, which GitHub Pages serves, must match the sources.
       - run: npm run docs

@@ -21,8 +21,15 @@ import {
   soup,
 } from "./support.ts";
 
-const { printWidth, singleQuote } = Config.getDefaultConfig({ name: "x" });
-const options = { printWidth, singleQuote };
+/** Any configuration of the formatter: the configuration allows any width of 40 or more. */
+const options = (tc: hegel.TestCase) => ({
+  printWidth: tc.draw(gs.integers({ minValue: 40, maxValue: 200 })),
+  singleQuote: tc.draw(gs.booleans()),
+});
+
+/** The text as a UTF-8 file holds it: a lone surrogate becomes U+FFFD. */
+const wellFormed = (text: string): string =>
+  text.replace(/[\u{d800}-\u{dfff}]/gu, "\u{fffd}");
 
 /** One line of text: no line terminator, so that it stays one line of the file. */
 const oneLine = (tc: hegel.TestCase): string =>
@@ -128,7 +135,8 @@ test("each example and each signature is the content of its own fenced code bloc
       [],
       [],
     );
-    const format = formatSignature(options);
+    const drawn = options(tc);
+    const format = formatSignature(drawn);
     const code = [
       ...module.examples,
       ...[...functions, ...classes.flatMap((c) => c.methods)].flatMap((d) => [
@@ -137,7 +145,7 @@ test("each example and each signature is the content of its own fenced code bloc
       ]),
       ...classes.flatMap((c) => [format(c.signature), ...c.examples]),
     ];
-    const page = printModule(module, 1, options);
+    const page = printModule(module, 1, drawn);
     tc.note(page);
     expect(
       fencedBlocks(page)
@@ -151,30 +159,91 @@ test("each example and each signature is the content of its own fenced code bloc
 // YAML
 // -------------------------------------------------------------------------------------
 
-/** Only the characters that YAML holds on one line: printable ones, but no line break. */
-const yamlLine = (text: string): string =>
-  text.replace(
-    /[^\t\x20-\x7e\xa0-\u{2027}\u{202a}-\u{d7ff}\u{e000}-\u{fffd}\u{10000}-\u{10ffff}]/gu,
-    "",
+/**
+ * A line that YAML reads: printable characters only, so no line break, no
+ * control character and no byte order mark.
+ */
+const PRINTABLE_LINE =
+  /^[\t\x20-\x7e\xa0-\u{2027}\u{202a}-\u{d7ff}\u{e000}-\u{fefe}\u{ff00}-\u{fffd}\u{10000}-\u{10ffff}]*$/u;
+
+/** What YAML reads each escape of a double-quoted scalar as, but `\x`, `\u` and `\U`. */
+const ESCAPES: Readonly<Record<string, string>> = {
+  "0": "\0",
+  a: "\x07",
+  b: "\b",
+  t: "\t",
+  "\t": "\t",
+  n: "\n",
+  v: "\v",
+  f: "\f",
+  r: "\r",
+  e: "\x1b",
+  " ": " ",
+  '"': '"',
+  "/": "/",
+  "\\": "\\",
+  N: "\x85",
+  _: "\xa0",
+  L: "\u{2028}",
+  P: "\u{2029}",
+};
+
+/** A scalar in double quotes, with YAML's escapes. */
+const DOUBLE_QUOTED =
+  /^"((?:[^"\\]|\\(?:x[\da-fA-F]{2}|u[\da-fA-F]{4}|U[\da-fA-F]{8}|[0abt\tnvfre "/\\N_LP]))*)"/u;
+
+/** The text between double quotes as YAML reads it, or undefined for an escape of a surrogate. */
+const unescape = (body: string): string | undefined => {
+  const invalid: Array<number> = [];
+  const value = body.replace(
+    /\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|U([\da-fA-F]{8})|(.))/gu,
+    (
+      _: string,
+      x: string | undefined,
+      u: string | undefined,
+      long: string | undefined,
+      named: string | undefined,
+    ) => {
+      const hex = x ?? u ?? long;
+      if (hex === undefined) return ESCAPES[named ?? ""] ?? "";
+      const code = parseInt(hex, 16);
+      // YAML reads no escape of a surrogate, nor of a code point past U+10FFFF.
+      if ((code >= 0xd800 && code <= 0xdfff) || code > 0x10ffff) {
+        invalid.push(code);
+        return "";
+      }
+      return String.fromCodePoint(code);
+    },
   );
+  return invalid.length === 0 ? value : undefined;
+};
 
 /** What follows a scalar on its line: nothing, or blanks and a comment. */
 const AFTER_SCALAR = /^(?:[ \t]+(?:#.*)?)?$/su;
 
 /**
  * Reads the scalar at the start of one line as YAML does in a block: in
- * single quotes, or plain. It gives the value and the rest of the line, or
- * undefined where YAML reads no scalar. A plain scalar is always a string here.
+ * single quotes, in double quotes, or plain. It gives the value and the rest
+ * of the line, or undefined where YAML reads no scalar. A plain scalar is
+ * always a string here.
  */
 const readScalar = (
   text: string,
 ): { readonly value: string; readonly rest: string } | undefined => {
+  if (!PRINTABLE_LINE.test(text)) return undefined;
   const quoted = /^'((?:[^']|'')*)'/su.exec(text);
   if (quoted !== null)
     return {
       value: (quoted[1] ?? "").replace(/''/g, "'"),
       rest: text.slice(quoted[0].length),
     };
+  const doubleQuoted = DOUBLE_QUOTED.exec(text);
+  if (doubleQuoted !== null) {
+    const value = unescape(doubleQuoted[1] ?? "");
+    return value === undefined
+      ? undefined
+      : { value, rest: text.slice(doubleQuoted[0].length) };
+  }
   // No indicator, blank or byte order mark starts a plain scalar. `-`, `?` and `:` start one before a character that is not blank.
   if (
     !/^(?:[^-?:,[\]{}#&*!|>'"%@` \t\u{feff}]|[-?:][^ \t\u{feff}])/u.test(text)
@@ -252,13 +321,13 @@ const YAML_SYNTAX = [
   "\u{a0}",
 ];
 
-/** A file or folder name: YAML syntax and any characters that YAML holds on one line, but no `/`. */
+/** A file or folder name: YAML syntax and any characters, line breaks and control characters included, but no `/`. */
 const pathSegment = (tc: hegel.TestCase): string =>
-  yamlLine(
-    Array.from({ length: count(tc, 1, 3) }, () =>
-      chance(tc) ? pick(tc, YAML_SYNTAX) : soup(tc, 3),
-    ).join(""),
-  ).replace(/\//g, "");
+  Array.from({ length: count(tc, 1, 3) }, () =>
+    chance(tc) ? pick(tc, YAML_SYNTAX) : soup(tc, 3),
+  )
+    .join("")
+    .replace(/\//g, "");
 
 test("the title of the front matter reads back in YAML as the module's title", () => {
   hegel.test((tc) => {
@@ -277,9 +346,9 @@ test("the title of the front matter reads back in YAML as the module's title", (
       [],
       [],
     );
-    const title = lines(printModule(module, 1, options))[1] ?? "";
+    const title = lines(printModule(module, 1, options(tc)))[1] ?? "";
     tc.note(title);
-    expect(readEntry(title, "title")).toBe(M.moduleTitle(module));
+    expect(readEntry(title, "title")).toBe(wellFormed(M.moduleTitle(module)));
   });
 });
 
@@ -288,8 +357,9 @@ test("the title of the front matter reads back in YAML as the module's title", (
 // -------------------------------------------------------------------------------------
 
 /**
- * Values with quotes and blanks, and with the `$` patterns that a
- * replacement string reads: `$&`, `$'`, `` $` ``, `$$` and `$1`.
+ * Values with quotes and blanks, with the `$` patterns that a replacement
+ * string reads (`$&`, `$'`, `` $` ``, `$$` and `$1`), and with any text after
+ * them, line breaks and control characters included.
  */
 const value = (tc: hegel.TestCase, plain: string): string =>
   pick(tc, [
@@ -303,7 +373,7 @@ const value = (tc: hegel.TestCase, plain: string): string =>
     "$$",
     "$1",
     "x$<name>",
-  ]) + (chance(tc) ? oneLine(tc) : "");
+  ]) + (chance(tc) ? soup(tc, 8) : "");
 
 /** Homepages whose header is the GitHub link, as docs-ts decides it. */
 const GITHUB = ["https://github.com/", "https://acme.GitHub.io/"];
@@ -321,21 +391,15 @@ const configWith = (
 
 /**
  * A configuration whose `_config.yml` names the project's GitHub link, the
- * only form that `updateConfigYml` changes: any project name on one line, and
- * a homepage on GitHub.
+ * only form that `updateConfigYml` changes: any project name, and a homepage
+ * on GitHub.
  */
 const gitHubConfig = (tc: hegel.TestCase): Config.Config =>
   configWith(tc, GITHUB);
 
-/** A configuration whose name and homepage YAML holds on one line, with a homepage on GitHub or elsewhere. */
-const yamlConfig = (tc: hegel.TestCase): Config.Config => {
-  const config = configWith(tc, [...GITHUB, "https://acme.dev/"]);
-  return {
-    ...config,
-    projectName: yamlLine(config.projectName),
-    projectHomepage: yamlLine(config.projectHomepage),
-  };
-};
+/** A configuration with any name, and a homepage on GitHub or elsewhere. */
+const yamlConfig = (tc: hegel.TestCase): Config.Config =>
+  configWith(tc, [...GITHUB, "https://acme.dev/"]);
 
 /**
  * Lines of the user's own: any text, but none that starts with a key the update
@@ -344,7 +408,7 @@ const yamlConfig = (tc: hegel.TestCase): Config.Config => {
 const ownLines = (tc: hegel.TestCase): ReadonlyArray<string> =>
   Array.from({ length: count(tc, 0, 2) }, () => {
     const line = oneLine(tc);
-    return /^(?:remote_theme|search_enabled):|^ {2}'/.test(line)
+    return /^(?:remote_theme|search_enabled):|^ {2}['"]/.test(line)
       ? `# ${line}`
       : line;
   });
@@ -406,9 +470,9 @@ test("the aux link of a new _config.yml reads back in YAML as the header and the
       homepage: readItem(homepage ?? ""),
     }).toEqual({
       header: config.projectHomepage.toLowerCase().includes("github")
-        ? `${config.projectName} on GitHub`
+        ? wellFormed(`${config.projectName} on GitHub`)
         : "Homepage",
-      homepage: config.projectHomepage,
+      homepage: wellFormed(config.projectHomepage),
     });
   });
 });

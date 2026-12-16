@@ -179,7 +179,10 @@ test("any JSON decodes as a package.json, with a web address for its repository,
       ),
     );
     const decoded = Config.decodePackageJson(value);
-    if (E.isLeft(decoded)) return;
+    if (E.isLeft(decoded)) {
+      expect(decoded.left.length).toBeGreaterThan(0);
+      return;
+    }
     const config = Config.getDefaultConfig(decoded.right);
     for (const url of [
       O.toUndefined(Config.repositoryUrl(decoded.right.repository)),

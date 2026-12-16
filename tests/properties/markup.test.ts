@@ -223,34 +223,44 @@ test("headings get unique ids", () => {
   });
 });
 
-test("slugs are unique, lower case and without spaces", () => {
-  hegel.test((tc) => {
-    const s = slugger();
-    const texts = tc.draw(
-      gs.arrays(
-        gs.oneOf(
-          gs.text({ maxSize: 12 }),
-          gs.sampledFrom([
-            "a",
-            "a-1",
-            "a-2",
-            "A",
-            "",
-            "-",
-            "1",
-            "constructor",
-            "__proto__",
-          ]),
-        ),
-        { maxSize: 12 },
+/** The slugs of one page: repeated and clashing headings, and any text. */
+const pageSlugs = (tc: hegel.TestCase): ReadonlyArray<string> => {
+  const s = slugger();
+  const texts = tc.draw(
+    gs.arrays(
+      gs.oneOf(
+        gs.text({ maxSize: 12 }),
+        gs.sampledFrom([
+          "a",
+          "a-1",
+          "a-2",
+          "A",
+          "",
+          "-",
+          "1",
+          "constructor",
+          "__proto__",
+        ]),
       ),
-    );
-    const slugs = [
-      ...texts.map(s.slug),
-      ...Array.from({ length: 3 }, () => s.slug(anyText(tc, 100))),
-    ];
+      { maxSize: 12 },
+    ),
+  );
+  return [
+    ...texts.map(s.slug),
+    ...Array.from({ length: 3 }, () => s.slug(anyText(tc, 100))),
+  ];
+};
+
+test("the slugs of a page are unique", () => {
+  hegel.test((tc) => {
+    const slugs = pageSlugs(tc);
     expect(new Set(slugs).size).toBe(slugs.length);
-    for (const value of slugs) {
+  });
+});
+
+test("a slug has no blank and no upper case, and slugging it again changes nothing", () => {
+  hegel.test((tc) => {
+    for (const value of pageSlugs(tc)) {
       expect(value).not.toMatch(/[\sA-Z]/);
       expect(slug(value)).toBe(value);
     }

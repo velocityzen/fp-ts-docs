@@ -60,14 +60,27 @@ test("formatting never changes what a signature means", () => {
   });
 });
 
-test("formatting any text never throws, and keeps every character but blanks, separators, quotes and zeros", () => {
+/** How many times each character occurs in the text. */
+const counts = (text: string): ReadonlyMap<string, number> => {
+  const result = new Map<string, number>();
+  for (const c of text) result.set(c, (result.get(c) ?? 0) + 1);
+  return result;
+};
+
+test("formatting any text never throws, and adds no character but blanks, separators, quotes and zeros", () => {
   hegel.test((tc) => {
     const source = anyText(tc, 400);
-    // A number can gain a zero: Prettier prints `.5` as `0.5`.
-    const kept = (text: string) => text.replace(/[\s;,|'"0]/g, "");
-    expect(
-      kept(formatSignature(options(tc))(source)).length,
-    ).toBeLessThanOrEqual(kept(source).length + 2);
+    const formatted = formatSignature(options(tc))(source);
+    tc.note(JSON.stringify(formatted));
+    // A number can gain a zero and change case: Prettier prints `.5` as
+    // `0.5` and `0X1F` as `0x1f`.
+    const kept = (text: string) =>
+      counts(text.replace(/[\s;,|'"0]/g, "").toLowerCase());
+    const before = kept(source);
+    const added = [...kept(formatted)].filter(
+      ([c, n]) => n > (before.get(c) ?? 0),
+    );
+    expect(added).toEqual([]);
   });
 });
 
@@ -137,7 +150,10 @@ test("a signature that fits stays on one line, unless it has a class body or a n
         source.length < 900 &&
         !holdsNestedPattern(source),
     );
-    const format = formatSignature({ printWidth: 1000, singleQuote: true });
+    const format = formatSignature({
+      printWidth: 1000,
+      singleQuote: tc.draw(gs.booleans()),
+    });
     expect(format(source)).not.toContain("\n");
   });
 });
@@ -149,7 +165,7 @@ test("lines fit when the signature can break enough", () => {
     tc.assume(
       parsesCleanly(source) && !source.includes("/*") && !source.includes("//"),
     );
-    const printWidth = tc.draw(gs.integers({ minValue: 80, maxValue: 140 }));
+    const printWidth = tc.draw(gs.integers({ minValue: 40, maxValue: 140 }));
     const formatted = formatSignature({
       printWidth,
       singleQuote: tc.draw(gs.booleans()),

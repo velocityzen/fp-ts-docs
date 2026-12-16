@@ -8,7 +8,6 @@ import * as O from "fp-ts/lib/Option.js";
 import * as Ord from "fp-ts/lib/Ord.js";
 import * as RA from "fp-ts/lib/ReadonlyArray.js";
 import * as RNEA from "fp-ts/lib/ReadonlyNonEmptyArray.js";
-import * as RR from "fp-ts/lib/ReadonlyRecord.js";
 import { pipe } from "fp-ts/lib/function.js";
 import * as S from "fp-ts/lib/string.js";
 import * as M from "./model.ts";
@@ -90,27 +89,31 @@ const ordPrintable: Ord.Ord<M.Printable> = pipe(
  * @category utils
  * @since 0.1.0
  */
-export const categories = (module: M.Module): ReadonlyArray<Category> =>
-  pipe(
-    RNEA.fromReadonlyArray(M.printables(module)),
-    O.match(
-      () => [],
-      (printables) =>
-        pipe(
-          printables,
-          RNEA.groupBy((p) =>
-            pipe(
-              p.category,
-              O.getOrElse(() => DEFAULT_CATEGORY),
-            ),
-          ),
-          RR.collect(S.Ord)((name, items) => ({
-            name,
-            items: pipe(items, RNEA.sort(ordPrintable)),
-          })),
-        ),
-    ),
+export const categories = (module: M.Module): ReadonlyArray<Category> => {
+  // A Map, not a record: in an object, a category named `__proto__` would set
+  // the prototype, and its items would disappear.
+  const groups = new Map<string, RNEA.ReadonlyNonEmptyArray<M.Printable>>();
+  for (const p of M.printables(module)) {
+    const name = pipe(
+      p.category,
+      O.getOrElse(() => DEFAULT_CATEGORY),
+    );
+    const group = groups.get(name);
+    groups.set(name, group === undefined ? [p] : pipe(group, RA.append(p)));
+  }
+  return pipe(
+    Array.from(groups, ([name, items]) => ({
+      name,
+      items: pipe(items, RNEA.sort(ordPrintable)),
+    })),
+    RA.sort(ordCategory),
   );
+};
+
+const ordCategory: Ord.Ord<Category> = pipe(
+  S.Ord,
+  Ord.contramap((c: Category) => c.name),
+);
 
 /**
  * Class members in docs-ts's order, with the kind it printed after them.

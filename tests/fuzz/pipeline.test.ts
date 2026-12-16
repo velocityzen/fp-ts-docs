@@ -43,8 +43,15 @@ test("generated modules parse, check and render, and every declaration is on the
     const pages = await renderAll(parsed.right);
     for (const module of parsed.right) {
       for (const name of documentedNames(module)) {
-        expect(source).toContain(name.split(".").pop());
-        expect(pages).toContain(name.split(".").pop());
+        // A class member is `Class.member`, and a class name has no dot.
+        const own = name.slice(name.indexOf(".") + 1);
+        expect(source).toContain(own);
+        // The Markdown heading of the declaration: `## name (kind)`, or
+        // `### member (kind)`, struck through when deprecated.
+        const escaped = own.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        expect(pages).toMatch(
+          new RegExp(`^#{2,3} (?:~~)?${escaped}(?:~~)?(?: \\(|$)`, "m"),
+        );
       }
     }
   }));
@@ -55,5 +62,8 @@ test("broken modules never throw: they parse, or are reported", () =>
     tc.note(source);
     const parsed = parseSource(source);
     if (E.isRight(parsed)) await renderAll(parsed.right);
-    else for (const error of parsed.left) expect(typeof error).toBe("string");
+    else {
+      expect(parsed.left.length).toBeGreaterThan(0);
+      for (const error of parsed.left) expect(error).not.toBe("");
+    }
   }));

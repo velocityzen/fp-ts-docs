@@ -6,14 +6,22 @@ import * as Config from "../../src/config.ts";
 import { printJson } from "../../src/json.ts";
 import { moduleTitle } from "../../src/model.ts";
 import { modules } from "./modules.ts";
+import { anyText, chance } from "./support.ts";
 
-const config = Config.getDefaultConfig({ name: "x" });
+/** A configuration with any project name, homepage and source URL. */
+const config = (tc: hegel.TestCase): Config.Config => ({
+  ...Config.getDefaultConfig({ name: "x" }),
+  projectName: anyText(tc, 40),
+  projectHomepage: anyText(tc, 40),
+  sourceUrl: chance(tc) ? O.some(anyText(tc, 40)) : O.none,
+});
 
 test("the JSON is the same for any order of the input modules", () => {
   hegel.test((tc) => {
+    const c = config(tc);
     const all = modules(tc);
     const shuffled = tc.draw(gs.permutations([...all]));
-    expect(printJson(config, shuffled)).toBe(printJson(config, all));
+    expect(printJson(c, shuffled)).toBe(printJson(c, all));
   });
 });
 
@@ -26,21 +34,24 @@ test("the JSON holds no Option at any depth", () => {
         options.push(value);
       Object.values(value).forEach(walk);
     };
-    walk(JSON.parse(printJson(config, modules(tc))));
+    walk(JSON.parse(printJson(config(tc), modules(tc))));
     expect(options).toEqual([]);
   });
 });
 
 test("an Option in the model is its value in the JSON, or null", () => {
   hegel.test((tc) => {
+    const c = config(tc);
     const all = modules(tc);
-    const json = JSON.parse(printJson(config, all)) as {
+    const json = JSON.parse(printJson(c, all)) as {
+      readonly project: { readonly sourceUrl: unknown };
       readonly modules: ReadonlyArray<{
         readonly path: ReadonlyArray<string>;
         readonly description: unknown;
         readonly since: unknown;
       }>;
     };
+    expect(json.project.sourceUrl).toBe(O.toNullable(c.sourceUrl));
     for (const module of all) {
       const written = json.modules.find(
         (m) => m.path.join("/") === moduleTitle(module),

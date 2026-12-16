@@ -41,6 +41,18 @@ const NAMES = [
   "gitlab.com",
 ];
 
+/**
+ * A name of a user, group or repository: one of `NAMES`, or any text of
+ * letters, digits, `.`, `-` and `_` around a letter. The alphabet has no `g`,
+ * so no drawn name ends in `.git`.
+ */
+const name = (tc: hegel.TestCase): string => {
+  if (chance(tc)) return pick(tc, NAMES);
+  const around = () =>
+    tc.draw(gs.text({ alphabet: "abzABZ019.-_", maxSize: 4 }));
+  return `${around()}${pick(tc, ["a", "Z", "q"])}${around()}`;
+};
+
 const HOSTS = [
   "github.com",
   "gitlab.com",
@@ -64,10 +76,8 @@ const repository = (tc: hegel.TestCase): Repository => {
   const flat = host === "github.com" || host === "bitbucket.org";
   return {
     host,
-    groups: Array.from({ length: flat ? 1 : count(tc, 1, 3) }, () =>
-      pick(tc, NAMES),
-    ),
-    name: pick(tc, NAMES),
+    groups: Array.from({ length: flat ? 1 : count(tc, 1, 3) }, () => name(tc)),
+    name: name(tc),
   };
 };
 
@@ -275,7 +285,7 @@ const directory = (
 ): string => {
   const noise = () =>
     Array.from({ length: count(tc, 0, 2) }, () =>
-      pick(tc, ["", ".", `${pick(tc, NAMES)}/..`]),
+      pick(tc, ["", ".", `${name(tc)}/..`]),
     );
   const segments = [...noise(), ...names.flatMap((n) => [n, ...noise()])];
   return `${pick(tc, ["", "/", "./"])}${segments.join("/")}${pick(tc, ["", "/"])}`;
@@ -283,16 +293,14 @@ const directory = (
 
 const monorepo = (tc: hegel.TestCase): Repository => ({
   host: pick(tc, ["github.com", "gitlab.com"]),
-  groups: [pick(tc, NAMES)],
-  name: pick(tc, NAMES),
+  groups: [name(tc)],
+  name: name(tc),
 });
 
 test("the source URL has no empty or dot segment after the scheme", () => {
   hegel.test((tc) => {
     const r = monorepo(tc);
-    const names = Array.from({ length: count(tc, 0, 3) }, () =>
-      pick(tc, NAMES),
-    );
+    const names = Array.from({ length: count(tc, 0, 3) }, () => name(tc));
     const dir = directory(tc, names);
     tc.note(JSON.stringify(dir));
     const url = Config.defaultSourceUrl({
@@ -313,9 +321,7 @@ test("the source URL has no empty or dot segment after the scheme", () => {
 test("the source URL ends with the package's directory inside the repository", () => {
   hegel.test((tc) => {
     const r = monorepo(tc);
-    const names = Array.from({ length: count(tc, 0, 3) }, () =>
-      pick(tc, NAMES),
-    );
+    const names = Array.from({ length: count(tc, 0, 3) }, () => name(tc));
     const dir = directory(tc, names);
     tc.note(JSON.stringify(dir));
     const blob = r.host === "gitlab.com" ? "/-/blob/HEAD/" : "/blob/HEAD/";

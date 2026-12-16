@@ -37,10 +37,17 @@ const adversarial = (tc: hegel.TestCase): string => {
   return motif.repeat(times) + anyText(tc, 40);
 };
 
-/** Runs `f` on adversarial input within the budget, steering Hegel toward slower inputs. */
-const fuzz = (name: string, f: (input: string) => unknown) => {
+/**
+ * Runs `f` on adversarial input within the budget, steering Hegel toward
+ * slower inputs. `make` draws the options of `f` before the clock starts.
+ */
+const fuzz = (
+  name: string,
+  make: (tc: hegel.TestCase) => (input: string) => unknown,
+) => {
   test(`${name}: any input, in time`, () => {
     hegel.test((tc) => {
+      const f = make(tc);
       const input = adversarial(tc);
       const start = performance.now();
       f(input);
@@ -60,12 +67,19 @@ const fuzz = (name: string, f: (input: string) => unknown) => {
   });
 };
 
-fuzz("tokenize", (input) => tokens(input));
-fuzz("formatSignature", (input) =>
-  formatSignature({ printWidth: 80, singleQuote: true })(input),
+/** Any width that the configuration allows, and either quote style. */
+const formatOptions = (tc: hegel.TestCase) => ({
+  printWidth: tc.draw(gs.integers({ minValue: 40, maxValue: 200 })),
+  singleQuote: tc.draw(gs.booleans()),
+});
+
+fuzz("tokenize", () => tokens);
+fuzz("formatSignature", (tc) => formatSignature(formatOptions(tc)));
+fuzz("highlight", () => (input) => highlight(input));
+fuzz(
+  "markdownToHtml",
+  () => (input) => markdownToHtml(input, { code: escapeHtml }),
 );
-fuzz("highlight", (input) => highlight(input));
-fuzz("markdownToHtml", (input) => markdownToHtml(input, { code: escapeHtml }));
 
 test("markdownToHtml: inputs that once took quadratic time, in time", () => {
   const fill = (motif: string, prefix = "") =>
@@ -93,13 +107,17 @@ test("markdownToHtml: inputs that once took quadratic time, in time", () => {
     ).toBeLessThan(BUDGET_MS);
   }
 });
-fuzz("parseComment", (input) =>
-  parseComment(`/**${input.replace(/\*\//g, "* /")}*/`),
+fuzz(
+  "parseComment",
+  () => (input) => parseComment(`/**${input.replace(/\*\//g, "* /")}*/`),
 );
-fuzz("parseComment, unwrapped", (input) => parseComment(input));
-fuzz("unwrap", (input) => unwrap(input));
-fuzz("requote", (input) => requote(input, true));
-fuzz("slug", (input) => slugger().slug(input));
+fuzz("parseComment, unwrapped", () => parseComment);
+fuzz("unwrap", () => unwrap);
+fuzz("requote", (tc) => {
+  const singleQuote = tc.draw(gs.booleans());
+  return (input) => requote(input, singleQuote);
+});
+fuzz("slug", () => (input) => slugger().slug(input));
 /** The time that `f` takes, in milliseconds. */
 const time = (f: () => unknown): number => {
   const start = performance.now();
@@ -114,9 +132,13 @@ const time = (f: () => unknown): number => {
  * budget applies to the work beyond the parse: `f` can take one and a half
  * times the time of one parse of the same text, and the budget on top.
  */
-const fuzzParsed = (name: string, f: (input: string) => unknown) => {
+const fuzzParsed = (
+  name: string,
+  make: (tc: hegel.TestCase) => (input: string) => unknown,
+) => {
   test(`${name}: any input, in time beyond the TypeScript parser`, () => {
     hegel.test((tc) => {
+      const f = make(tc);
       const input = adversarial(tc);
       const parse = time(() => {
         try {
@@ -143,8 +165,11 @@ const fuzzParsed = (name: string, f: (input: string) => unknown) => {
   });
 };
 
-fuzzParsed("rewriteImports", (input) =>
-  rewriteImports("fuzz", "../src")(input),
+fuzzParsed("rewriteImports", (tc) =>
+  rewriteImports(
+    tc.draw(gs.sampledFrom(["fuzz", "fp-ts", "@scope/pkg", "a(b)|c"])),
+    tc.draw(gs.sampledFrom(["../src", "./src", "/abs/src", "../$&/$1/src"])),
+  ),
 );
-fuzzParsed("addAssertImport", (input) => addAssertImport(input));
-fuzz("stripImportTypes", (input) => stripImportTypes(input));
+fuzzParsed("addAssertImport", () => addAssertImport);
+fuzz("stripImportTypes", () => stripImportTypes);

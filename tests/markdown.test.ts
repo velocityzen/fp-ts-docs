@@ -90,6 +90,33 @@ const moduleOf = (
 
 const ticks = (n: number): string => "`".repeat(n);
 
+describe("categories", () => {
+  test.each(["__proto__", "constructor", "toString"])(
+    "a category named %s, a key of every object, keeps its items",
+    (category) => {
+      const module = M.Module(
+        documentable("m", []),
+        ["m.ts"],
+        "src/m.ts",
+        [],
+        [],
+        [],
+        [],
+        [
+          M.Constant(
+            M.Documentable("map", O.none, O.none, false, [], O.some(category)),
+            "export declare const map: string",
+          ),
+        ],
+        [],
+      );
+      const page = Markdown.printModule(module, 1, options);
+      expect(page).toContain(`\n# ${category}\n`);
+      expect(page).toContain("\n## map\n");
+    },
+  );
+});
+
 describe("code blocks", () => {
   test("a line of three backticks in an example gets a fence of four", () => {
     const example = `const md = \`\n${ticks(3)}ts\nx\n${ticks(3)}\n\``;
@@ -153,6 +180,23 @@ describe("front matter", () => {
   ])("a title that YAML reads back as it is stays plain: %j", (path) => {
     expect(title(path)).toBe(`title: ${path.join("/")}`);
   });
+
+  test.each([
+    ["a\n---\nb.ts", String.raw`"a\x0a---\x0ab.ts"`],
+    ["a\x01b.ts", String.raw`"a\x01b.ts"`],
+    ['a\r"b.ts', String.raw`"a\x0d\"b.ts"`],
+  ])(
+    "a title with a line break or a control character goes in double quotes, escaped: %j",
+    (name, yaml) => {
+      expect(title([name])).toBe(`title: ${yaml}`);
+    },
+  );
+
+  test("a lone surrogate in a title becomes U+FFFD, as in a UTF-8 file", () => {
+    expect(title([`a${String.fromCharCode(0xd800)}b.ts`])).toBe(
+      `title: a${String.fromCharCode(0xfffd)}b.ts`,
+    );
+  });
 });
 
 describe("_config.yml", () => {
@@ -200,6 +244,22 @@ describe("_config.yml", () => {
     expect(
       Markdown.updateConfigYml(Markdown.newConfigYml(config), quoted),
     ).toBe(Markdown.newConfigYml(quoted));
+  });
+
+  test("the GitHub link of a project name with a line break goes in double quotes and is updated again", () => {
+    const previous = Markdown.newConfigYml({
+      ...config,
+      projectName: "my\nlib",
+      theme: "a\nb",
+    });
+    expect(previous.split("\n").slice(-2)).toEqual([
+      String.raw`  "my\x0alib on GitHub":`,
+      "    - 'https://github.com/acme/sample'",
+    ]);
+    expect(previous.split("\n")[0]).toBe(String.raw`remote_theme: "a\x0ab"`);
+    expect(Markdown.updateConfigYml(previous, config)).toBe(
+      Markdown.newConfigYml(config),
+    );
   });
 
   test("the GitHub link of a project name with a blank is updated again", () => {

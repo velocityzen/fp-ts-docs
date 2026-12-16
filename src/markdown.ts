@@ -140,8 +140,32 @@ const tableOfContents = (
 // YAML
 // -------------------------------------------------------------------------------------
 
+/**
+ * The text as a UTF-8 file holds it: a lone surrogate has no UTF-8 form, so it
+ * becomes U+FFFD.
+ */
+const wellFormed = (text: string): string =>
+  text.replace(/[\u{d800}-\u{dfff}]/gu, "\u{fffd}");
+
 /** A YAML scalar in single quotes. Inside single quotes, YAML reads `''` as one `'`. */
 const singleQuoted = (text: string): string => `'${text.replace(/'/g, "''")}'`;
+
+/** `\`, `"`, and the characters that are not printable on one line: a double-quoted scalar escapes them. */
+const DOUBLE_QUOTED_ESCAPE =
+  /[\\"]|[^\t\x20-\x7e\xa0-\u{2027}\u{202a}-\u{d7ff}\u{e000}-\u{fefe}\u{ff00}-\u{fffd}\u{10000}-\u{10ffff}]/gu;
+
+/**
+ * A YAML scalar in double quotes. It holds any well-formed text on one line:
+ * a line break or a control character becomes an escape such as `\x0a`.
+ */
+const doubleQuoted = (text: string): string =>
+  `"${text.replace(DOUBLE_QUOTED_ESCAPE, (c) => {
+    if (c === "\\" || c === '"') return `\\${c}`;
+    const code = c.charCodeAt(0);
+    return code < 0x100
+      ? `\\x${code.toString(16).padStart(2, "0")}`
+      : `\\u${code.toString(16).padStart(4, "0")}`;
+  })}"`;
 
 /**
  * A plain scalar cannot start with an indicator or a blank. `-` and `?` can
@@ -156,17 +180,32 @@ const PLAIN_CHARACTERS =
   /^[\t\x20-\x7e\xa0-\u{2027}\u{202a}-\u{d7ff}\u{e000}-\u{fefe}\u{ff00}-\u{fffd}\u{10000}-\u{10ffff}]*$/u;
 
 /**
- * The YAML scalar for `text` on one line. It is plain when YAML reads the
- * plain text back unchanged. Otherwise it is in single quotes, which hold any
- * printable text without a line break. The page uses it for the module title.
- * A title ends with `.ts`, so it never reads as a number, a boolean or null.
+ * A quoted YAML scalar for `text` on one line. It is in single quotes, as
+ * docs-ts wrote it, when the text is printable without a line break.
+ * Otherwise it is in double quotes.
  */
-const yamlScalar = (text: string): string =>
-  PLAIN_START.test(text) &&
-  !PLAIN_BREAK.test(text) &&
-  PLAIN_CHARACTERS.test(text)
-    ? text
-    : singleQuoted(text);
+const yamlQuoted = (text: string): string => {
+  const valid = wellFormed(text);
+  return PLAIN_CHARACTERS.test(valid)
+    ? singleQuoted(valid)
+    : doubleQuoted(valid);
+};
+
+/**
+ * The YAML scalar for `text` on one line. It is plain when YAML reads the
+ * plain text back unchanged. Otherwise it is quoted. The page uses it for the
+ * module title, and `_config.yml` for the theme. A title ends with `.ts`, and
+ * a theme names a repository as `owner/name`, so neither reads as a number, a
+ * boolean or null.
+ */
+const yamlScalar = (text: string): string => {
+  const valid = wellFormed(text);
+  return PLAIN_START.test(valid) &&
+    !PLAIN_BREAK.test(valid) &&
+    PLAIN_CHARACTERS.test(valid)
+    ? valid
+    : yamlQuoted(valid);
+};
 
 // -------------------------------------------------------------------------------------
 // printers
@@ -248,7 +287,7 @@ const homepageHeader = (config: Config): string =>
 
 /** The two lines of the aux link to the homepage, with `lineEnd` between them. */
 const auxLink = (header: string, homepage: string, lineEnd: string): string =>
-  `  ${singleQuoted(header)}:${lineEnd}    - ${singleQuoted(homepage)}`;
+  `  ${yamlQuoted(header)}:${lineEnd}    - ${yamlQuoted(homepage)}`;
 
 /**
  * Updates an existing `_config.yml` as docs-ts did. It changes the lines for
@@ -261,14 +300,18 @@ const auxLink = (header: string, homepage: string, lineEnd: string): string =>
 export const updateConfigYml = (previous: string, config: Config): string =>
   // Functions, not strings, give the new lines: a string makes `replace` read `$&` in a value as a pattern.
   previous
-    .replace(/^remote_theme:.*$/m, () => `remote_theme: ${config.theme}`)
+    .replace(
+      /^remote_theme:.*$/m,
+      () => `remote_theme: ${yamlScalar(config.theme)}`,
+    )
     .replace(
       /^search_enabled:.*$/m,
       () => `search_enabled: ${config.enableSearch}`,
     )
     .replace(
-      // Any project name: it can hold blanks and quotes.
-      /^ {2}'.* on GitHub':(\r\n?|\n) {4}- '.*'/m,
+      // Any project name: it can hold blanks and quotes. A name that is not
+      // printable on one line is in double quotes.
+      /^ {2}(?:'.* on GitHub'|".* on GitHub"):(\r\n?|\n) {4}- (?:'.*'|".*")/m,
       (_, lineEnd: string) =>
         auxLink(
           `${config.projectName} on GitHub`,
@@ -287,7 +330,7 @@ export const updateConfigYml = (previous: string, config: Config): string =>
  */
 export const newConfigYml = (config: Config): string =>
   [
-    `remote_theme: ${config.theme}`,
+    `remote_theme: ${yamlScalar(config.theme)}`,
     "",
     "# Enable or disable the site search",
     `search_enabled: ${config.enableSearch}`,
