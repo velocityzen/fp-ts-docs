@@ -103,9 +103,39 @@ const committish = (tc: hegel.TestCase): string =>
     : pick(tc, ["#main", "#v1.0.0", "#semver:^1.0.0", "#", "#a/b#c"]);
 
 /**
+ * The path of a page of a repository on GitHub, Bitbucket or GitLab, as in
+ * `user/repo/tree/main`. GitLab writes `-` before it, so that it does not
+ * read as a subgroup. Other hosts have no page here.
+ */
+const page = (tc: hegel.TestCase, host: string): string => {
+  const segments = Array.from({ length: count(tc, 1, 3) }, () =>
+    chance(tc)
+      ? pick(tc, [
+          "tree",
+          "main",
+          "blob",
+          "HEAD",
+          "src",
+          "issues",
+          "1",
+          "x.git",
+        ])
+      : name(tc),
+  );
+  return host === "gitlab.com" ? `-/${segments.join("/")}` : segments.join("/");
+};
+
+const HAS_PAGES: ReadonlyArray<string> = [
+  "github.com",
+  "bitbucket.org",
+  "gitlab.com",
+];
+
+/**
  * Every address that `package.json` allows for a repository: shorthands, URLs
  * with any scheme, user and port, and the scp form of git. Each can have
- * `.git`, a final slash, a `#committish` and blanks around it.
+ * `.git`, a final slash, a `#committish` and blanks around it. On GitHub,
+ * Bitbucket and GitLab, the URL of a page of the repository names it too.
  */
 const addresses = (
   tc: hegel.TestCase,
@@ -121,6 +151,11 @@ const addresses = (
     // npm wrote the path after a colon in git+ssh URLs.
     `git+ssh://git@${host()}:${path(r)}${git()}`,
     `git@${host()}:${path(r)}${git()}${slash()}`,
+    ...(HAS_PAGES.includes(r.host)
+      ? [
+          `${pick(tc, ["https", "git+https"])}://${host()}/${path(r)}${git()}/${page(tc, r.host)}${slash()}`,
+        ]
+      : []),
     ...(shorthand === undefined ? [] : [`${shorthand}:${path(r)}${git()}`]),
     ...(r.host === "github.com" ? [`${path(r)}${git()}`] : []),
   ];

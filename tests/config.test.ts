@@ -144,6 +144,44 @@ describe("package.json", () => {
     );
   });
 
+  test("the address of a page of a repository names the repository", () => {
+    for (const [repository, url, sourceUrl] of [
+      [
+        "https://github.com/a/b/tree/x",
+        "https://github.com/a/b",
+        "https://github.com/a/b/blob/HEAD/",
+      ],
+      [
+        "https://github.com/a/b.git/issues",
+        "https://github.com/a/b",
+        "https://github.com/a/b/blob/HEAD/",
+      ],
+      ["https://bitbucket.org/a/b/src/main", "https://bitbucket.org/a/b", ""],
+      [
+        "https://gitlab.com/g/sub/p/-/tree/main",
+        "https://gitlab.com/g/sub/p",
+        "https://gitlab.com/g/sub/p/-/blob/HEAD/",
+      ],
+    ] as const) {
+      expect(Config.repositoryUrl(repository), repository).toEqual(O.some(url));
+      expect(
+        Config.defaultSourceUrl({ name: "p", repository }),
+        repository,
+      ).toEqual(sourceUrl === "" ? O.none : O.some(sourceUrl));
+    }
+  });
+
+  test("a GitHub, Bitbucket or GitLab path too short for a repository names none", () => {
+    for (const repository of [
+      "https://github.com/a",
+      "https://bitbucket.org/a/",
+      "https://gitlab.com/g/-/tree/main",
+      "https://github.com/a/..git/tree",
+    ]) {
+      expect(Config.repositoryUrl(repository), repository).toEqual(O.none);
+    }
+  });
+
   test("the source URL follows the repository's directory", () => {
     expect(Config.defaultSourceUrl(pkg)).toEqual(
       O.some("https://github.com/acme/mono/blob/HEAD/packages/lib/"),

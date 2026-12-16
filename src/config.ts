@@ -243,24 +243,57 @@ const isDotSegment = (segment: string): boolean =>
   /^(?:\.|%2e){1,2}$/i.test(segment);
 
 /**
- * A repository from a host and a path. It removes the query, empty segments
- * and the `.git` at the end. A path with a `.` or `..` segment gives `None`.
+ * The segments of the repository's own path. GitHub and Bitbucket name a
+ * repository `user/repo`, so later segments, as in `user/repo/tree/main`,
+ * name a page of it. On GitLab a `-` segment starts a page, as in
+ * `group/repo/-/tree/main`, and a repository is in a group. Other hosts keep
+ * the whole path.
  */
-const repository = (host: string, path: string): O.Option<Repository> =>
-  pipe(
+const ownPath = (
+  host: string,
+  segments: ReadonlyArray<string>,
+): O.Option<ReadonlyArray<string>> => {
+  switch (host) {
+    case "github.com":
+    case "bitbucket.org":
+      return segments.length >= 2 ? O.some(segments.slice(0, 2)) : O.none;
+    case "gitlab.com": {
+      const end = segments.indexOf("-");
+      const own = end === -1 ? segments : segments.slice(0, end);
+      return own.length >= 2 ? O.some(own) : O.none;
+    }
+    default:
+      return O.some(segments);
+  }
+};
+
+/**
+ * A repository from a host and a path. It removes the query, empty segments,
+ * the page after the repository's own path, and the `.git` at the end. A path
+ * with a `.` or `..` segment anywhere gives `None`, because a browser reads it.
+ */
+const repository = (host: string, path: string): O.Option<Repository> => {
+  const lower = host.toLowerCase();
+  const segments = pipe(
     before(path, "?").split("/"),
     RA.filter((segment) => segment !== ""),
-    RA.matchRight(
-      (): O.Option<ReadonlyArray<string>> => O.none,
-      (init, last) => O.some(RA.append(last.replace(/\.git$/, ""))(init)),
-    ),
-    O.filter(
-      (segments) =>
-        HOST.test(host) &&
-        segments.every((segment) => segment !== "" && !isDotSegment(segment)),
-    ),
-    O.map((segments) => ({ host: host.toLowerCase(), path: segments })),
   );
+  return pipe(
+    HOST.test(host) && !segments.some(isDotSegment)
+      ? ownPath(lower, segments)
+      : O.none,
+    O.chain(
+      RA.matchRight(
+        (): O.Option<ReadonlyArray<string>> => O.none,
+        (init, last) => O.some(RA.append(last.replace(/\.git$/, ""))(init)),
+      ),
+    ),
+    O.filter((own) =>
+      own.every((segment) => segment !== "" && !isDotSegment(segment)),
+    ),
+    O.map((own) => ({ host: lower, path: own })),
+  );
+};
 
 const parseAddress = (address: string): O.Option<Repository> => {
   // A `#committish` names a commit of the repository.
@@ -310,9 +343,12 @@ const webAddress = (r: Repository): string =>
  * allows: `github:user/repo`, `gitlab:group/subgroup/repo`,
  * `bitbucket:user/repo`, `user/repo`, `git+https://…`, `ssh://git@host:port/…`
  * and `git@host:user/repo.git`. The address has no user, port, query,
- * `#committish` or `.git`. The host is in lower case. A relative path, a path
- * with a `.` or `..` segment, or a blank or a backslash in the address gives
- * `None`.
+ * `#committish` or `.git`. The host is in lower case. On GitHub and Bitbucket
+ * it ends after `user/repo`, and on GitLab before a `-` segment, so the
+ * address of a page such as `user/repo/tree/main` names its repository. A
+ * relative path, a path with a `.` or `..` segment, a blank or a backslash in
+ * the address, or a GitHub, Bitbucket or GitLab path too short for a
+ * repository gives `None`.
  *
  * @category utils
  * @since 0.1.0
