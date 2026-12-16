@@ -1,6 +1,6 @@
 # Runs the Hegel property tests with a deeper, randomized search than the
-# pull-request run, which uses Hegel's derandomized `ci` profile, and the
-# fuzzers with ten times their usual cases.
+# pull-request run, which uses Hegel's derandomized `ci` profile and the
+# fuzzers with a hundred times their CI cases.
 
 name: Nightly property tests
 
@@ -9,20 +9,24 @@ on:
     - cron: "0 3 * * *"
   workflow_dispatch:
 
-jobs:
-  properties:
-    runs-on: ubuntu-latest
+# The jobs only read the repository; none of them needs a write token.
+permissions:
+  contents: read
 
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.x
-          cache: "npm"
-      - run: npm ci
-      - run: npm run test:props
-        env:
-          PROPERTY_TESTS: nightly
-      - run: npm run test:fuzz
-        env:
-          FUZZ_CASES: 3000
+jobs:
+  # A scheduled run has no change to compare with, so zizmor audits every
+  # workflow first; the other jobs wait for it.
+  zizmor:
+    name: zizmor
+    uses: velocityzen/actions/.github/workflows/zizmor.yml@2c9692c9cc281d73291483a8af2f604a2e28e5f3 # v1.5.0
+
+  # velocityzen/actions' node-nightly sets PROPERTY_TESTS=nightly, which
+  # tests/properties/setup.ts reads, and runs the scripts on Node 24.x.
+  properties:
+    name: Properties
+    needs: zizmor
+    uses: velocityzen/actions/.github/workflows/node-nightly.yml@2c9692c9cc281d73291483a8af2f604a2e28e5f3 # v1.5.0
+    with:
+      scripts: |
+        test:props
+        test:fuzz:nightly

@@ -34,6 +34,8 @@
     "docs": "node src/bin.ts",
     "test:nightly": "PROPERTY_TESTS=nightly vitest run --project properties",
     "test:fuzz": "vitest run --project fuzz",
+    "test:fuzz:ci": "FUZZ_CASES=30 vitest run --project fuzz",
+    "test:fuzz:nightly": "FUZZ_CASES=3000 vitest run --project fuzz",
     "bench": "vitest bench --run --project 'bench (bench)' --reporter verbose",
     "profile": "node bench/profile.ts"
   },
