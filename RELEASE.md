@@ -38,7 +38,7 @@ fp-ts-docs reads the `repository` field of `package.json` for the default `proje
 
 ## Fixes
 
-- Nested emphasis and links in doc comments render as on GitHub. Before, the HTML site showed the asterisks of `` **`partition` splits one read in two.** `` and of `*a **b** c*`.
+- Nested emphasis and links in doc comments render as on GitHub. Before, the HTML site showed the asterisks of ``**`partition` splits one read in two.**`` and of `*a **b** c*`.
 - Text with many brackets rendered slowly. Inputs of 20,000 characters took 150 to 460 ms, and now take 1 to 4 ms.
 - An index signature without a type, such as `{ [k: string] }`, made TypeScript throw and stopped fp-ts-docs. Now fp-ts-docs reports the declaration with the other errors of the module, for example: `Unable to print the type of src/Module.ts#map (line 7): TypeScript failed with "Debug Failure."`
 - If an example reads the variable `assert` and does not declare it, fp-ts-docs imports `node:assert` into the example. In other cases, it adds no import. The word `assert` in a comment, a string or a property name does not count. A `var assert` in a block counts as a declaration.
