@@ -3,8 +3,8 @@
  * headings, paragraphs, fenced code, lists, block quotes, tables, rules,
  * links (inline, reference and bare URLs), images, emphasis, strike-through
  * and inline code. HTML in the source passes through, as in CommonMark, but
- * the `src` and `srcset` of its `img` and `source` tags are image sources.
- * All other text is escaped.
+ * the `href` of its `a` tags is a link target, and the `src` and `srcset` of
+ * its `img` and `source` tags are image sources. All other text is escaped.
  *
  * @since 0.1.0
  */
@@ -18,7 +18,10 @@ import { slugger } from "./slug.ts";
 export interface MarkupOptions {
   /** HTML for a fenced code block's content; `language` may be empty. */
   readonly code: (source: string, language: string) => string;
-  /** Rewrites link targets, e.g. `.md` pages to `.html`. */
+  /**
+   * Rewrites link targets, e.g. `.md` pages to `.html`, also in the `href` of
+   * `a` tags in HTML.
+   */
   readonly href?: (url: string) => string;
   /**
    * Rewrites image sources, also in the `src` and `srcset` of `img` and
@@ -507,10 +510,10 @@ const src = (url: string, ctx: Context): string =>
     : safeUrl(ctx.options.src(url));
 
 /**
- * An `img` or `source` tag, up to its `>`. As with other HTML, a `>` in an
- * attribute value ends it.
+ * An `a`, `img` or `source` tag, up to its `>`. As with other HTML, a `>` in
+ * an attribute value ends it.
  */
-const MEDIA_TAG = /<(?:img|source)(?=[\s/>])[^<>]*>/gi;
+const URL_TAG = /<(a|img|source)(?=[\s/>])[^<>]*>/gi;
 
 /**
  * An attribute: a name, then `=` and a value in double quotes, in single
@@ -568,15 +571,35 @@ const srcset = (value: string, rewrite: (url: string) => string): string =>
       `${comma}${blank}${rewrite(url).replace(/[\t\n\f\r ]/g, encodeURIComponent)}`,
   );
 
+/** How a tag's attribute that holds a URL is rewritten, by tag and attribute. */
+const urlAttribute = (
+  tag: string,
+  attribute: string | undefined,
+  ctx: Context,
+): ((text: string) => string) | undefined => {
+  switch (`${tag.toLowerCase()} ${attribute?.toLowerCase() ?? ""}`) {
+    case "a href":
+      return (text) => href(text, ctx);
+    case "img src":
+    case "source src":
+      return (text) => src(text, ctx);
+    case "img srcset":
+    case "source srcset":
+      return (text) => srcset(text, (url) => src(url, ctx));
+    default:
+      return undefined;
+  }
+};
+
 /**
- * HTML from the source, with the `src` and `srcset` of its `img` and `source`
- * tags rewritten as image sources. Without a `src` or `href` option, it
- * passes through as it is.
+ * HTML from the source, with the `href` of its `a` tags rewritten as link
+ * targets, and the `src` and `srcset` of its `img` and `source` tags as image
+ * sources. Without a `src` or `href` option, it passes through as it is.
  */
 const passHtml = (html: string, ctx: Context): string =>
   ctx.options.src === undefined && ctx.options.href === undefined
     ? html
-    : html.replace(MEDIA_TAG, (tag) =>
+    : html.replace(URL_TAG, (tag, tagName: string) =>
         tag.replace(
           TAG_ATTRIBUTE,
           (
@@ -587,16 +610,12 @@ const passHtml = (html: string, ctx: Context): string =>
             single?: string,
             bare?: string,
           ) => {
-            const key = name?.toLowerCase();
+            const rewrite = urlAttribute(tagName, name, ctx);
             const value = double ?? single ?? bare;
             const text = value === undefined ? undefined : attributeText(value);
-            if (text === undefined || (key !== "src" && key !== "srcset"))
-              return attribute;
-            const rewritten =
-              key === "src"
-                ? src(text, ctx)
-                : srcset(text, (url) => src(url, ctx));
-            return `${name ?? ""}${equals ?? ""}"${escapeHtml(rewritten)}"`;
+            return rewrite === undefined || text === undefined
+              ? attribute
+              : `${name ?? ""}${equals ?? ""}"${escapeHtml(rewrite(text))}"`;
           },
         ),
       );

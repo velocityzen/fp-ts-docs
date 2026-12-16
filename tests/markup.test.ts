@@ -235,9 +235,9 @@ describe("markdownToHtml", () => {
       ],
       [
         '<a href="x.md"><img src="i.png"></a>',
-        '<a href="x.md"><img src="I/i.png"></a>',
+        '<a href="L/x.md"><img src="I/i.png"></a>',
       ],
-      // Another reference than the five of XML, or not a media tag, stays.
+      // Another reference than the five of XML, or another tag, stays.
       ['<img src="a&nbsp;b.png">', '<img src="a&nbsp;b.png">'],
       [
         '<imgx src="a.png"> <iframe src="a.html">',
@@ -261,6 +261,38 @@ describe("markdownToHtml", () => {
     ).toBe('<img srcset="b%20c/a.png 2x" src="b c/a.png">');
     // Without href and src, HTML passes through.
     expect(html("<img src=x.png>")).toBe("<img src=x.png>");
+  });
+
+  test("the href of a tags in HTML is a link target", () => {
+    const options = {
+      code: (source: string) => source,
+      href: (u: string) => `L/${u}`,
+      src: (u: string) => `I/${u}`,
+    };
+    for (const [markdown, expected] of [
+      [
+        '<a href="CONTRIBUTING.md">Contributing</a>',
+        '<a href="L/CONTRIBUTING.md">Contributing</a>',
+      ],
+      [
+        `see <A HREF='a.md' title="href=b">a</A> here`,
+        '<p>see <A HREF="L/a.md" title="href=b">a</A> here</p>',
+      ],
+      ['<a name="top" src="x.png"></a>', '<a name="top" src="x.png"></a>'],
+      [
+        '<abbr href="x">x</abbr> <area href="y"> <img href="z">',
+        '<abbr href="x">x</abbr> <area href="y"> <img href="z">',
+      ],
+    ] as const) {
+      expect(markdownToHtml(markdown, options), markdown).toBe(expected);
+    }
+    // With only src, an a tag's href is checked as a Markdown link's is.
+    expect(
+      markdownToHtml('<a href="javascript:alert(1)">x</a>', {
+        code: (s) => s,
+        src: (u) => `I/${u}`,
+      }),
+    ).toBe('<a href="#">x</a>');
   });
 
   test("image sources can be rewritten apart from links, and href rewrites them without src", () => {

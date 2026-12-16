@@ -4,7 +4,16 @@ import { expect, test } from "vitest";
 import { escapeHtml } from "../../src/highlight.ts";
 import { markdownToHtml } from "../../src/markup.ts";
 import { slug, slugger } from "../../src/slug.ts";
-import { anyText, count, pick, soup } from "./support.ts";
+import {
+  anyText,
+  count,
+  linkedMarkdown,
+  OTHER_REFERENCE,
+  pick,
+  soup,
+  srcsetUrls,
+  urlAttributes,
+} from "./support.ts";
 
 const html = (markdown: string) =>
   markdownToHtml(markdown, { code: escapeHtml });
@@ -264,5 +273,32 @@ test("a slug has no blank and no upper case, and slugging it again changes nothi
       expect(value).not.toMatch(/[\sA-Z]/);
       expect(slug(value)).toBe(value);
     }
+  });
+});
+
+test("href and src rewrite every link target and image source, in Markdown and in HTML", () => {
+  hegel.test((tc) => {
+    const markdown = linkedMarkdown(tc);
+    tc.note(JSON.stringify(markdown));
+    const out = markdownToHtml(markdown, {
+      code: escapeHtml,
+      href: (u) => `L/${u}`,
+      src: (u) => `I/${u}`,
+    });
+    const urls = urlAttributes(out).flatMap(({ tag, attribute, value }) => {
+      // The converter leaves a value with such a reference as it is.
+      if (OTHER_REFERENCE.test(value)) return [];
+      if (tag === "a")
+        return attribute === "href" ? [{ prefix: "L/", url: value }] : [];
+      return attribute === "src"
+        ? [{ prefix: "I/", url: value }]
+        : attribute === "srcset"
+          ? srcsetUrls(value).map((url) => ({ prefix: "I/", url }))
+          : [];
+    });
+    tc.target(urls.length);
+    expect(urls.filter(({ prefix, url }) => !url.startsWith(prefix))).toEqual(
+      [],
+    );
   });
 });

@@ -188,6 +188,22 @@ describe("home page", () => {
     expect(page).toContain(`<img src="${RAW}logo.svg" alt="lib">`);
   });
 
+  test("a tags in README HTML go to the repository", async () => {
+    const page = await homePage({
+      "README.md": [
+        '<p align="center">',
+        '  <a href="./docs/"><img src="./logo.svg" alt="lib"></a>',
+        "</p>",
+        "",
+        'Read <a href="CONTRIBUTING.md">the guide</a>.',
+      ].join("\n"),
+    });
+    expect(page).toContain(
+      `<a href="${SOURCE}docs/"><img src="${RAW}logo.svg" alt="lib"></a>`,
+    );
+    expect(page).toContain(`<a href="${SOURCE}CONTRIBUTING.md">the guide</a>`);
+  });
+
   test("README images load from the raw files of GitHub, GitLab on any host, and Bitbucket", async () => {
     for (const [sourceUrl, raw] of [
       [

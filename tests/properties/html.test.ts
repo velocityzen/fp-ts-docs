@@ -15,7 +15,16 @@ import {
   searchIndexScript,
 } from "../../src/html.ts";
 import { memoryLogger } from "../../src/logger.ts";
-import { anyText, chance, count, pick, soup } from "./support.ts";
+import {
+  anyText,
+  chance,
+  count,
+  linkedMarkdown,
+  OTHER_REFERENCE,
+  pick,
+  srcsetUrls,
+  urlAttributes,
+} from "./support.ts";
 
 const entry = (tc: hegel.TestCase): SearchEntry => ({
   n: anyText(tc, 40),
@@ -54,38 +63,6 @@ test("the search index script holds no `<`, so no `</script>` or `<!--` in an en
 // home page
 // -------------------------------------------------------------------------------------
 
-/** Links, images, reference definitions, code and HTML, with relative targets. */
-const README_FRAGMENTS = [
-  "[a](./b.md)",
-  "[a](b.md#c)",
-  "![i](img/i.png)",
-  "[a](<s p.md>)",
-  "[a](../up.md)",
-  "[a][r]",
-  "[r]",
-  "![i][r]",
-  "\n[r]: docs/r.md\n",
-  '\n[r]: ./r.md "t"\n',
-  "`[c](c.md)`",
-  "\n```\n[d](d.md)\n```\n",
-  "\n```md\n[e](e.md)\n```\n",
-  "[a](#top)",
-  "[a](/root.md)",
-  "<https://x.dev>",
-  '<img src="i.png">',
-  '\n<p align="center">\n<img src=\'./i.svg\' alt="x">\n</p>\n',
-  '<picture><source srcset="d.svg 2x, ./e.svg"><img src=f.png></picture>',
-  '<img src="a&amp;b.png" data-src="g.png">',
-  "\n\n",
-  "\n",
-];
-
-/** A README: the fragments above among any other Markdown. */
-const readme = (tc: hegel.TestCase): string =>
-  Array.from({ length: count(tc, 0, 20) }, () =>
-    chance(tc) ? pick(tc, README_FRAGMENTS) : soup(tc, 4),
-  ).join("");
-
 const CWD = NodePath.resolve("/package");
 const README = NodePath.join(CWD, "README.md");
 
@@ -113,7 +90,8 @@ const homePage = async (
   return rendered.right.files.find((f) => f.path === index)?.content ?? "";
 };
 
-const TARGET = /\b(href|src|srcset)="([^"]*)"/g;
+/** A link target or an image source in double quotes. HTML reads attribute names in any letter case. */
+const TARGET = /\b(href|src|srcset)="([^"]*)"/gi;
 
 const withoutTargets = (page: string): string => page.replace(TARGET, '$1=""');
 
@@ -130,20 +108,12 @@ const encodeBlanks = (url: string): string =>
 const underRaw = (url: string, raw: string): boolean =>
   encodeBlanks(url).startsWith(encodeBlanks(escapeHtml(raw)));
 
-/**
- * The URL of each candidate of a `srcset`. HTML ends a URL at a blank: a tab,
- * a line break, a form feed or a space.
- */
-const srcsetUrls = (value: string): ReadonlyArray<string> =>
-  value
-    .split(/,[\t\n\f\r ]+/)
-    .map((candidate) => candidate.split(/[\t\n\f\r ]/)[0] ?? "");
-
 /** The link targets, or the image sources, in the order of the page. A `srcset` gives the URL of each candidate. */
 const targets = (page: string, kind: Kind): ReadonlyArray<string> =>
   Array.from(page.matchAll(TARGET)).flatMap(
-    ([, attribute, value = ""]): ReadonlyArray<string> =>
-      attribute === "href"
+    ([, name = "", value = ""]): ReadonlyArray<string> => {
+      const attribute = name.toLowerCase();
+      return attribute === "href"
         ? kind === "link"
           ? [value]
           : []
@@ -151,7 +121,8 @@ const targets = (page: string, kind: Kind): ReadonlyArray<string> =>
           ? []
           : attribute === "src"
             ? [value]
-            : srcsetUrls(value),
+            : srcsetUrls(value);
+    },
   );
 
 /** A segment of a repository path: no `/`, and not GitLab's `-`. */
@@ -218,7 +189,7 @@ const changed = async (
   readonly source: Source;
   readonly targets: ReadonlyArray<string>;
 }> => {
-  const text = readme(tc);
+  const text = linkedMarkdown(tc);
   const s = source(tc);
   tc.note(JSON.stringify({ text, ...s }));
   const before = targets(await homePage(text, O.none), kind);
@@ -230,7 +201,7 @@ const changed = async (
 
 test("a source URL changes only the targets of links and images on a README home page", async () => {
   await hegel.testAsync(async (tc) => {
-    const text = readme(tc);
+    const text = linkedMarkdown(tc);
     const { base } = source(tc);
     tc.note(JSON.stringify({ text, base }));
     expect(withoutTargets(await homePage(text, O.some(base)))).toBe(
@@ -255,33 +226,27 @@ test("an image source that a source URL changes starts with the address of the r
   });
 });
 
-const MEDIA_TAG = /<(?:img|source)(?=[\s/>])[^<>]*>/gi;
-const MEDIA_SOURCE =
-  /\s(src|srcset)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi;
-
 /**
  * The sources of the `img` and `source` tags of a page, as written there, in
  * any quotes. A `srcset` gives the URL of each candidate.
  */
 const mediaSources = (page: string): ReadonlyArray<string> =>
-  Array.from(page.matchAll(MEDIA_TAG)).flatMap(([tag]) =>
-    Array.from(tag.matchAll(MEDIA_SOURCE)).flatMap(
-      ([, name = "", double, single, bare]) => {
-        const value = double ?? single ?? bare ?? "";
-        return name.toLowerCase() === "srcset" ? srcsetUrls(value) : [value];
-      },
-    ),
+  urlAttributes(page).flatMap(({ tag, attribute, value }) =>
+    tag === "a"
+      ? []
+      : attribute === "src"
+        ? [value]
+        : attribute === "srcset"
+          ? srcsetUrls(value)
+          : [],
   );
 
 /** Not relative: a URL with a scheme, a `#fragment`, or a path from the root. */
 const NOT_RELATIVE = /^(?:[a-z][a-z\d+.-]*:|#|\/)/i;
 
-/** A character reference other than the five of XML: the value stays as it is. */
-const OTHER_REFERENCE = /&(?!amp;|lt;|gt;|quot;|apos;)[\w#]/;
-
 test("with a source URL, every relative image source on a README home page starts with the address of the raw files", async () => {
   await hegel.testAsync(async (tc) => {
-    const text = readme(tc);
+    const text = linkedMarkdown(tc);
     const s = source(tc);
     tc.note(JSON.stringify({ text, ...s }));
     const before = mediaSources(await homePage(text, O.none));

@@ -172,6 +172,93 @@ export const soup = (tc: hegel.TestCase, maxSize = 40): string =>
     )
     .join("");
 
+/** Links and images in Markdown and in HTML, reference definitions and code, with relative targets. */
+export const LINK_FRAGMENTS = [
+  "[a](./b.md)",
+  "[a](b.md#c)",
+  "![i](img/i.png)",
+  "[a](<s p.md>)",
+  "[a](../up.md)",
+  "[a][r]",
+  "[r]",
+  "![i][r]",
+  "\n[r]: docs/r.md\n",
+  '\n[r]: ./r.md "t"\n',
+  "`[c](c.md)`",
+  "\n```\n[d](d.md)\n```\n",
+  "\n```md\n[e](e.md)\n```\n",
+  "[a](#top)",
+  "[a](/root.md)",
+  "<https://x.dev>",
+  '<img src="i.png">',
+  '\n<p align="center">\n<img src=\'./i.svg\' alt="x">\n</p>\n',
+  '<picture><source srcset="d.svg 2x, ./e.svg"><img src=f.png></picture>',
+  '<img src="a&amp;b.png" data-src="g.png">',
+  '<a href="x.md">x</a>',
+  "<a href='./y.md' title=\"t\">y</a>",
+  "<A HREF=z.md>z</A>",
+  "<a name=top></a>",
+  '\n<p>\n<a href="docs/"><img src=logo.png></a>\n</p>\n',
+  '<img alt=" src=x" src="y.png">',
+  "<a title='href=w' href=w.md>w</a>",
+  "\n\n",
+  "\n",
+];
+
+/** Markdown with links and images: the fragments above among any other text. */
+export const linkedMarkdown = (tc: hegel.TestCase): string =>
+  Array.from({ length: count(tc, 0, 20) }, () =>
+    chance(tc) ? pick(tc, LINK_FRAGMENTS) : soup(tc, 4),
+  ).join("");
+
+/**
+ * The URL of each candidate of a `srcset`. HTML ends a URL at a blank: a tab,
+ * a line break, a form feed or a space.
+ */
+export const srcsetUrls = (value: string): ReadonlyArray<string> =>
+  value
+    .split(/,[\t\n\f\r ]+/)
+    .map((candidate) => candidate.split(/[\t\n\f\r ]/)[0] ?? "");
+
+/** A character reference other than the five of XML: the converter leaves such a value as it is. */
+export const OTHER_REFERENCE = /&(?!amp;|lt;|gt;|quot;|apos;)[\w#]/;
+
+/** An `a`, `img` or `source` tag. As in the converter, a `>` in a value ends it. */
+const URL_TAG = /<(a|img|source)(?=[\s/>])[^<>]*>/gi;
+
+/**
+ * An attribute as HTML reads it: a name, then `=` and a value in double
+ * quotes, in single quotes or bare. Quoted text is read whole, so a name
+ * inside a value is not an attribute.
+ */
+const TAG_ATTRIBUTE =
+  /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?|"[^"]*"|'[^']*'/g;
+
+/** The attributes with a value of the `a`, `img` and `source` tags of HTML, names in lower case, values as written. */
+export const urlAttributes = (
+  html: string,
+): ReadonlyArray<{
+  readonly tag: string;
+  readonly attribute: string;
+  readonly value: string;
+}> =>
+  Array.from(html.matchAll(URL_TAG)).flatMap(([tag, name = ""]) =>
+    Array.from(tag.slice(1 + name.length).matchAll(TAG_ATTRIBUTE)).flatMap(
+      ([, attribute, double, single, bare]) => {
+        const value = double ?? single ?? bare;
+        return attribute === undefined || value === undefined
+          ? []
+          : [
+              {
+                tag: name.toLowerCase(),
+                attribute: attribute.toLowerCase(),
+                value,
+              },
+            ];
+      },
+    ),
+  );
+
 /** UTF-16 code units, lone surrogates included: strings no Unicode generator makes. */
 const codeUnits = (tc: hegel.TestCase, maxSize: number): string =>
   String.fromCharCode(
