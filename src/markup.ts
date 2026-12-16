@@ -2,8 +2,9 @@
  * The Markdown of descriptions and home pages as HTML, without a dependency:
  * headings, paragraphs, fenced code, lists, block quotes, tables, rules,
  * links (inline, reference and bare URLs), images, emphasis, strike-through
- * and inline code. HTML in the source passes through, as in CommonMark; all
- * other text is escaped.
+ * and inline code. HTML in the source passes through, as in CommonMark, but
+ * the `src` and `srcset` of its `img` and `source` tags are image sources.
+ * All other text is escaped.
  *
  * @since 0.1.0
  */
@@ -19,7 +20,11 @@ export interface MarkupOptions {
   readonly code: (source: string, language: string) => string;
   /** Rewrites link targets, e.g. `.md` pages to `.html`. */
   readonly href?: (url: string) => string;
-  /** Rewrites image sources. Without it, `href` rewrites them. */
+  /**
+   * Rewrites image sources, also in the `src` and `srcset` of `img` and
+   * `source` tags in HTML. Without it, `href` rewrites them. Without both,
+   * HTML passes through as it is.
+   */
   readonly src?: (url: string) => string;
   /** Lowest heading level: `2` turns `#` into `<h2>`. */
   readonly headingOffset?: number;
@@ -365,7 +370,7 @@ const inline = (text: string, ctx: Context): string => {
       }
       const tag = HTML_TAG.exec(rest);
       if (tag !== null) {
-        out += tag[0];
+        out += passHtml(tag[0], ctx);
         i += tag[0].length;
         continue;
       }
@@ -500,6 +505,101 @@ const src = (url: string, ctx: Context): string =>
   ctx.options.src === undefined
     ? href(url, ctx)
     : safeUrl(ctx.options.src(url));
+
+/**
+ * An `img` or `source` tag, up to its `>`. As with other HTML, a `>` in an
+ * attribute value ends it.
+ */
+const MEDIA_TAG = /<(?:img|source)(?=[\s/>])[^<>]*>/gi;
+
+/**
+ * An attribute: a name, then `=` and a value in double quotes, in single
+ * quotes or bare. A quoted text without a name is consumed too, so that no
+ * attribute is found inside a value.
+ */
+const TAG_ATTRIBUTE =
+  /([^\s"'<>/=]+)(?:(\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?|"[^"]*"|'[^']*'/g;
+
+const CHARACTER_REFERENCE =
+  /&(?:#(\d{1,7})|#x([\da-f]{1,6})|(amp|lt|gt|quot|apos));/gi;
+
+const NAMED_CHARACTERS: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+};
+
+/**
+ * The text of an attribute value. It decodes numeric references and the
+ * five named ones of XML. A value with any other `&` reference gives
+ * `undefined`, so that it stays as it is.
+ */
+const attributeText = (value: string): string | undefined => {
+  const invalid: Array<number> = [];
+  const text = value.replace(
+    CHARACTER_REFERENCE,
+    (reference, decimal?: string, hex?: string, name?: string) => {
+      if (name !== undefined) return NAMED_CHARACTERS[name] ?? reference;
+      const code =
+        decimal === undefined ? parseInt(hex ?? "", 16) : Number(decimal);
+      if (code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) {
+        invalid.push(code);
+        return reference;
+      }
+      return String.fromCodePoint(code);
+    },
+  );
+  const rest = value.replace(CHARACTER_REFERENCE, "");
+  return invalid.length === 0 && !/&[\w#]/.test(rest) ? text : undefined;
+};
+
+/**
+ * A `srcset` with each URL rewritten. A candidate is a URL, then
+ * descriptors, and a comma ends it. A URL has no blank (a tab, a line break,
+ * a form feed or a space) and does not start or end with a comma. A blank that the rewrite adds is percent-encoded, so that
+ * it does not end the URL.
+ */
+const srcset = (value: string, rewrite: (url: string) => string): string =>
+  value.replace(
+    /(^|,)([\t\n\f\r ]*)([^\t\n\f\r ,](?:[^\t\n\f\r ]*[^\t\n\f\r ,])?)/g,
+    (_match, comma: string, blank: string, url: string) =>
+      `${comma}${blank}${rewrite(url).replace(/[\t\n\f\r ]/g, encodeURIComponent)}`,
+  );
+
+/**
+ * HTML from the source, with the `src` and `srcset` of its `img` and `source`
+ * tags rewritten as image sources. Without a `src` or `href` option, it
+ * passes through as it is.
+ */
+const passHtml = (html: string, ctx: Context): string =>
+  ctx.options.src === undefined && ctx.options.href === undefined
+    ? html
+    : html.replace(MEDIA_TAG, (tag) =>
+        tag.replace(
+          TAG_ATTRIBUTE,
+          (
+            attribute: string,
+            name?: string,
+            equals?: string,
+            double?: string,
+            single?: string,
+            bare?: string,
+          ) => {
+            const key = name?.toLowerCase();
+            const value = double ?? single ?? bare;
+            const text = value === undefined ? undefined : attributeText(value);
+            if (text === undefined || (key !== "src" && key !== "srcset"))
+              return attribute;
+            const rewritten =
+              key === "src"
+                ? src(text, ctx)
+                : srcset(text, (url) => src(url, ctx));
+            return `${name ?? ""}${equals ?? ""}"${escapeHtml(rewritten)}"`;
+          },
+        ),
+      );
 
 /** Text without Markdown punctuation, for `alt` attributes and slugs. */
 const plain = (text: string): string =>
@@ -764,7 +864,7 @@ const blocks = (
         body.push(lines[i] ?? "");
         i++;
       }
-      out.push(body.join("\n"));
+      out.push(passHtml(body.join("\n"), ctx));
       continue;
     }
 

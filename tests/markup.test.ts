@@ -209,6 +209,60 @@ describe("markdownToHtml", () => {
     ).toBe('<p><a href="./modules/A.ts.html#x">m</a></p>');
   });
 
+  test("img and source tags in HTML take image sources", () => {
+    const options = {
+      code: (source: string) => source,
+      href: (u: string) => `L/${u}`,
+      src: (u: string) => `I/${u}`,
+    };
+    for (const [markdown, expected] of [
+      [
+        '<p align="center">\n  <img src="logo.svg" width="100">\n</p>',
+        '<p align="center">\n  <img src="I/logo.svg" width="100">\n</p>',
+      ],
+      [
+        `a <img src='x.png' alt="x"/> b`,
+        '<p>a <img src="I/x.png" alt="x"/> b</p>',
+      ],
+      ["<img src=x.png>", '<img src="I/x.png">'],
+      [
+        '<picture><source srcset="d.svg 1x,d2.svg  2x"><img SRC = "l.svg"></picture>',
+        '<picture><source srcset="I/d.svg 1x,I/d2.svg  2x"><img SRC = "I/l.svg"></picture>',
+      ],
+      [
+        '<img data-src="a.png" alt=" src=b.png" src="a&amp;b&#x20;c.png">',
+        '<img data-src="a.png" alt=" src=b.png" src="I/a&amp;b c.png">',
+      ],
+      [
+        '<a href="x.md"><img src="i.png"></a>',
+        '<a href="x.md"><img src="I/i.png"></a>',
+      ],
+      // Another reference than the five of XML, or not a media tag, stays.
+      ['<img src="a&nbsp;b.png">', '<img src="a&nbsp;b.png">'],
+      [
+        '<imgx src="a.png"> <iframe src="a.html">',
+        '<imgx src="a.png"> <iframe src="a.html">',
+      ],
+    ] as const) {
+      expect(markdownToHtml(markdown, options), markdown).toBe(expected);
+    }
+    expect(
+      markdownToHtml("<img src=x.png>", {
+        code: (s) => s,
+        href: (u) => `L/${u}`,
+      }),
+    ).toBe('<img src="L/x.png">');
+    // In a srcset, a blank ends a URL, so a blank that the rewrite adds is encoded.
+    expect(
+      markdownToHtml('<img srcset="a.png 2x" src="a.png">', {
+        code: (s) => s,
+        src: (u) => `b c/${u}`,
+      }),
+    ).toBe('<img srcset="b%20c/a.png 2x" src="b c/a.png">');
+    // Without href and src, HTML passes through.
+    expect(html("<img src=x.png>")).toBe("<img src=x.png>");
+  });
+
   test("image sources can be rewritten apart from links, and href rewrites them without src", () => {
     const markdown = "[![i](i.png)](p.md) ![r][r]\n\n[r]: r.png";
     const href = (u: string) => `L/${u}`;

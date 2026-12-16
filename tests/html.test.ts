@@ -173,6 +173,21 @@ describe("home page", () => {
     );
   });
 
+  test("img and source tags in README HTML load the raw files", async () => {
+    const page = await homePage({
+      "README.md": [
+        '<p align="center">',
+        "  <picture>",
+        '    <source media="(prefers-color-scheme: dark)" srcset="./logo-dark.svg">',
+        '    <img src="./logo.svg" alt="lib">',
+        "  </picture>",
+        "</p>",
+      ].join("\n"),
+    });
+    expect(page).toContain(`srcset="${RAW}logo-dark.svg"`);
+    expect(page).toContain(`<img src="${RAW}logo.svg" alt="lib">`);
+  });
+
   test("README images load from the raw files of GitHub, GitLab on any host, and Bitbucket", async () => {
     for (const [sourceUrl, raw] of [
       [
