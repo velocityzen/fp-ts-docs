@@ -19,6 +19,8 @@ export interface MarkupOptions {
   readonly code: (source: string, language: string) => string;
   /** Rewrites link targets, e.g. `.md` pages to `.html`. */
   readonly href?: (url: string) => string;
+  /** Rewrites image sources. Without it, `href` rewrites them. */
+  readonly src?: (url: string) => string;
   /** Lowest heading level: `2` turns `#` into `<h2>`. */
   readonly headingOffset?: number;
 }
@@ -288,7 +290,7 @@ const render = (
         case "bracket":
           return node.image ? "![" : "[";
         case "image":
-          return `<img src="${attribute(href(node.url, ctx))}" alt="${attribute(plain(node.label))}"${titleAttribute(node.title)}>`;
+          return `<img src="${attribute(src(node.url, ctx))}" alt="${attribute(plain(node.label))}"${titleAttribute(node.title)}>`;
         case "url":
           return inLink
             ? escapeHtml(node.text)
@@ -493,6 +495,11 @@ const inline = (text: string, ctx: Context): string => {
 
 const href = (url: string, ctx: Context): string =>
   safeUrl((ctx.options.href ?? ((u) => u))(url));
+
+const src = (url: string, ctx: Context): string =>
+  ctx.options.src === undefined
+    ? href(url, ctx)
+    : safeUrl(ctx.options.src(url));
 
 /** Text without Markdown punctuation, for `alt` attributes and slugs. */
 const plain = (text: string): string =>

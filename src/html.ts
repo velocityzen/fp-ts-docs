@@ -195,24 +195,48 @@ const unqualified =
   (name, qualifier) =>
     qualifier === undefined ? link(name) : O.none;
 
-/** Where a relative link target in the Markdown of a page points. */
-type Relative = (url: string) => string;
+/** Where the relative targets of links and images in the Markdown of a page point. */
+interface Targets {
+  readonly link: (url: string) => string;
+  readonly image: (url: string) => string;
+}
 
 /** A `.md` page of the site is the `.html` page next to it. */
-const sitePage: Relative = (url) => url.replace(/\.md(#|$)/, ".html$1");
+const sitePage = (url: string): string => url.replace(/\.md(#|$)/, ".html$1");
+
+/** The targets of a page of the site. */
+const SITE: Targets = { link: sitePage, image: sitePage };
+
+/**
+ * Where a host serves the files under a source URL as they are, not in a
+ * viewer page. The rules: on GitHub, `user/repo/blob/` becomes
+ * `user/repo/raw/`. On Bitbucket, `user/repo/src/` becomes `user/repo/raw/`.
+ * On GitLab, on any host, `/-/blob/` becomes `/-/raw/`.
+ */
+const RAW: ReadonlyArray<RegExp> = [
+  /^(https?:\/\/github\.com\/[^/?#]+\/[^/?#]+\/)blob(?=\/)/i,
+  /^(https?:\/\/bitbucket\.org\/[^/?#]+\/[^/?#]+\/)src(?=\/)/i,
+  /^(https?:\/\/[^/?#]+\/(?:[^/?#]+\/)+?-\/)blob(?=\/)/i,
+];
+
+/** The raw file address of a source URL, by the first rule of `RAW` that matches. Any other source URL stays as it is. */
+const rawUrl = (sourceUrl: string): string => {
+  const rule = RAW.find((r) => r.test(sourceUrl));
+  return rule === undefined ? sourceUrl : sourceUrl.replace(rule, "$1raw");
+};
 
 /** A URL with a scheme, a `#fragment`, or a path from the root. */
 const NOT_RELATIVE = /^[a-z][a-z\d+.-]*:|^#|^\//i;
 
 /**
  * Markdown as HTML. Each relative target of a link or an image goes through
- * `relative`. A link in code is text, so it stays as it is.
+ * `targets`. A link in code is text, so it stays as it is.
  */
 const prose = (
   markdown: string,
   headingOffset: number,
   link?: Link,
-  relative: Relative = sitePage,
+  targets: Targets = SITE,
 ): string =>
   `<div class="prose">${markdownToHtml(markdown, {
     headingOffset,
@@ -220,7 +244,8 @@ const prose = (
       isTypeScript(language)
         ? highlight(source, link === undefined ? {} : { link })
         : escapeHtml(source),
-    href: (url) => (NOT_RELATIVE.test(url) ? url : relative(url)),
+    href: (url) => (NOT_RELATIVE.test(url) ? url : targets.link(url)),
+    src: (url) => (NOT_RELATIVE.test(url) ? url : targets.image(url)),
   })}</div>`;
 
 const codeBlock = (code: string, className: string, link?: Link): string =>
@@ -542,10 +567,10 @@ const stripFrontMatter = (markdown: string): string =>
     "",
   );
 
-/** The Markdown of the home page, and where its relative links point. */
+/** The Markdown of the home page, and where its relative links and images point. */
 interface Home {
   readonly markdown: string;
-  readonly relative: Relative;
+  readonly targets: Targets;
 }
 
 const homePage = (s: Site, home: O.Option<Home>): string =>
@@ -563,7 +588,7 @@ const homePage = (s: Site, home: O.Option<Home>): string =>
       O.match(
         () =>
           `<header class="module-header"><h1>${escapeHtml(s.config.projectName)}</h1></header>`,
-        ({ markdown, relative }) => prose(markdown, 1, undefined, relative),
+        ({ markdown, targets }) => prose(markdown, 1, undefined, targets),
       ),
     ),
     toc: "",
@@ -673,8 +698,9 @@ const readOptional =
 
 /**
  * The home page: `docs/index.md` when it says more than its front matter,
- * else the README. The links of the README are relative to the package in the
- * repository, so with a source URL they point there.
+ * else the README. The links and images of the README are relative to the
+ * package in the repository. With a source URL, a link points there, and an
+ * image points at the raw file.
  */
 const homeSource: RTE.ReaderTaskEither<Environment, string, O.Option<Home>> = (
   env,
@@ -691,17 +717,21 @@ const homeSource: RTE.ReaderTaskEither<Environment, string, O.Option<Home>> = (
             TE.map(
               O.map((markdown): Home => ({
                 markdown,
-                relative: pipe(
+                targets: pipe(
                   env.config.sourceUrl,
                   O.match(
-                    () => sitePage,
-                    (base) => (url) => `${base}${url.replace(/^\.\//, "")}`,
+                    () => SITE,
+                    (base): Targets => {
+                      const under = (prefix: string) => (url: string) =>
+                        `${prefix}${url.replace(/^\.\//, "")}`;
+                      return { link: under(base), image: under(rawUrl(base)) };
+                    },
                   ),
                 ),
               })),
             ),
           ),
-        (markdown) => TE.right(O.some<Home>({ markdown, relative: sitePage })),
+        (markdown) => TE.right(O.some<Home>({ markdown, targets: SITE })),
       ),
     ),
   );

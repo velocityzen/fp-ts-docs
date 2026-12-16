@@ -113,16 +113,93 @@ const TARGET = /\b(href|src)="([^"]*)"/g;
 
 const withoutTargets = (page: string): string => page.replace(TARGET, '$1=""');
 
-const targets = (page: string): ReadonlyArray<string> =>
-  Array.from(page.matchAll(TARGET), (match) => match[2] ?? "");
+/** The targets of one attribute, in the order of the page. */
+const targets = (
+  page: string,
+  attribute: "href" | "src",
+): ReadonlyArray<string> =>
+  Array.from(page.matchAll(TARGET))
+    .filter((match) => match[1] === attribute)
+    .map((match) => match[2] ?? "");
 
-const sourceUrl = (tc: hegel.TestCase): string =>
-  `${pick(tc, ["https://", "http://"])}${anyText(tc, 30)}/`;
+/** A segment of a repository path: no `/`, and not GitLab's `-`. */
+const segment = (tc: hegel.TestCase): string => {
+  const text = tc.draw(
+    gs.text({ alphabet: "abzAZ09._-", minSize: 1, maxSize: 6 }),
+  );
+  tc.assume(text !== "-");
+  return text;
+};
+
+const segments = (tc: hegel.TestCase, min: number, max: number): string =>
+  Array.from({ length: count(tc, min, max) }, () => `${segment(tc)}/`).join("");
+
+/** A source URL, and the address of the raw files under it. */
+interface Source {
+  readonly base: string;
+  readonly raw: string;
+}
+
+/**
+ * A source URL on GitHub, Bitbucket, or GitLab on any host, where `blob` or
+ * `src` becomes `raw`.
+ */
+const hostedSource = (tc: hegel.TestCase): Source => {
+  const scheme = pick(tc, ["https://", "http://"]);
+  const owner = `${segment(tc)}/${segment(tc)}/`;
+  const tail = `/${segment(tc)}/${segments(tc, 0, 2)}`;
+  const [repository, viewer] = ((): readonly [string, string] => {
+    switch (pick(tc, ["github", "bitbucket", "gitlab"] as const)) {
+      case "github":
+        return [`${pick(tc, ["github.com", "GitHub.com"])}/${owner}`, "blob"];
+      case "bitbucket":
+        return [`bitbucket.org/${owner}`, "src"];
+      case "gitlab":
+        return [
+          `${pick(tc, ["gitlab.com", "git.example.dev"])}/${owner}${segments(tc, 0, 2)}-/`,
+          "blob",
+        ];
+    }
+  })();
+  return {
+    base: `${scheme}${repository}${viewer}${tail}`,
+    raw: `${scheme}${repository}raw${tail}`,
+  };
+};
+
+/** A source URL on another host: its files are where its pages are. */
+const otherSource = (tc: hegel.TestCase): Source => {
+  const base = `${pick(tc, ["https://", "http://"])}${anyText(tc, 30)}/`;
+  // Those hosts are the ones above.
+  tc.assume(!/github\.com|bitbucket\.org|\/-\/blob\//i.test(base));
+  return { base, raw: base };
+};
+
+const source = (tc: hegel.TestCase): Source =>
+  chance(tc) ? hostedSource(tc) : otherSource(tc);
+
+/** The targets of one attribute that a source URL changes on a README home page. */
+const changed = async (
+  tc: hegel.TestCase,
+  attribute: "href" | "src",
+): Promise<{
+  readonly source: Source;
+  readonly targets: ReadonlyArray<string>;
+}> => {
+  const text = readme(tc);
+  const s = source(tc);
+  tc.note(JSON.stringify({ text, ...s }));
+  const before = targets(await homePage(text, O.none), attribute);
+  const after = targets(await homePage(text, O.some(s.base)), attribute);
+  const moved = after.filter((target, i) => target !== before[i]);
+  tc.target(moved.length);
+  return { source: s, targets: moved };
+};
 
 test("a source URL changes only the targets of links and images on a README home page", async () => {
   await hegel.testAsync(async (tc) => {
     const text = readme(tc);
-    const base = sourceUrl(tc);
+    const { base } = source(tc);
     tc.note(JSON.stringify({ text, base }));
     expect(withoutTargets(await homePage(text, O.some(base)))).toBe(
       withoutTargets(await homePage(text, O.none)),
@@ -130,17 +207,20 @@ test("a source URL changes only the targets of links and images on a README home
   });
 });
 
-test("a link or image target that a source URL changes starts with it", async () => {
+test("a link target that a source URL changes starts with it", async () => {
   await hegel.testAsync(async (tc) => {
-    const text = readme(tc);
-    const base = sourceUrl(tc);
-    tc.note(JSON.stringify({ text, base }));
-    const before = targets(await homePage(text, O.none));
-    const after = targets(await homePage(text, O.some(base)));
-    const changed = after.filter((target, i) => target !== before[i]);
-    tc.target(changed.length);
+    const { source: s, targets: moved } = await changed(tc, "href");
     expect(
-      changed.filter((target) => !target.startsWith(escapeHtml(base))),
+      moved.filter((target) => !target.startsWith(escapeHtml(s.base))),
+    ).toEqual([]);
+  });
+});
+
+test("an image source that a source URL changes starts with the address of the raw files", async () => {
+  await hegel.testAsync(async (tc) => {
+    const { source: s, targets: moved } = await changed(tc, "src");
+    expect(
+      moved.filter((target) => !target.startsWith(escapeHtml(s.raw))),
     ).toEqual([]);
   });
 });

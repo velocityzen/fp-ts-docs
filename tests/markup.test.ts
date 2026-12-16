@@ -208,4 +208,20 @@ describe("markdownToHtml", () => {
       }),
     ).toBe('<p><a href="./modules/A.ts.html#x">m</a></p>');
   });
+
+  test("image sources can be rewritten apart from links, and href rewrites them without src", () => {
+    const markdown = "[![i](i.png)](p.md) ![r][r]\n\n[r]: r.png";
+    const href = (u: string) => `L/${u}`;
+    expect(markdownToHtml(markdown, { code: (s) => s, href })).toBe(
+      '<p><a href="L/p.md"><img src="L/i.png" alt="i"></a> <img src="L/r.png" alt="r"></p>',
+    );
+    expect(
+      markdownToHtml(markdown, { code: (s) => s, href, src: (u) => `I/${u}` }),
+    ).toBe(
+      '<p><a href="L/p.md"><img src="I/i.png" alt="i"></a> <img src="I/r.png" alt="r"></p>',
+    );
+    expect(
+      markdownToHtml("![x](y)", { code: (s) => s, src: () => "javascript:x" }),
+    ).toBe('<p><img src="#" alt="x"></p>');
+  });
 });

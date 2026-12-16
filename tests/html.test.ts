@@ -116,6 +116,7 @@ describe("renderer", () => {
 const homePage = async (
   files: Readonly<Record<string, string>>,
   pkg: Config.PackageJson = { name: "p", repository: "acme/lib" },
+  overrides: Config.ConfigFile = {},
 ): Promise<string> => {
   const cwd = temporaryDirectory();
   for (const [path, content] of Object.entries(files)) {
@@ -130,6 +131,7 @@ const homePage = async (
       fileSystem: nodeFileSystem,
       logger: memoryLogger(),
       config: Config.resolve(Config.getDefaultConfig(pkg), {
+        ...overrides,
         outputs: ["html"],
       }),
     })(),
@@ -140,8 +142,9 @@ const homePage = async (
 
 describe("home page", () => {
   const SOURCE = "https://github.com/acme/lib/blob/HEAD/";
+  const RAW = "https://github.com/acme/lib/raw/HEAD/";
 
-  test("README links and images point at the repository, also through a reference or in angle brackets", async () => {
+  test("README links point at the repository, and images at its raw files, also through a reference or in angle brackets", async () => {
     const page = await homePage({
       "README.md": [
         "# lib",
@@ -154,12 +157,56 @@ describe("home page", () => {
     });
     for (const attribute of [
       `href="${SOURCE}docs/guide.md"`,
-      `src="${SOURCE}logo.png"`,
+      `src="${RAW}logo.png"`,
       `href="${SOURCE}my file.md"`,
       `href="${SOURCE}docs/ref.md" title="Reference"`,
-      `src="${SOURCE}badge.svg"`,
+      `src="${RAW}badge.svg"`,
     ]) {
       expect(page).toContain(attribute);
+    }
+  });
+
+  test("an image in a README link loads the raw file, and the link goes to the viewer", async () => {
+    const page = await homePage({ "README.md": "[![b](b.svg)](b.svg)" });
+    expect(page).toContain(
+      `<a href="${SOURCE}b.svg"><img src="${RAW}b.svg" alt="b"></a>`,
+    );
+  });
+
+  test("README images load from the raw files of GitHub, GitLab on any host, and Bitbucket", async () => {
+    for (const [sourceUrl, raw] of [
+      [
+        "https://github.com/u/r/blob/main/packages/a/",
+        "https://github.com/u/r/raw/main/packages/a/",
+      ],
+      ["https://GitHub.com/u/r/blob/HEAD/", "https://GitHub.com/u/r/raw/HEAD/"],
+      [
+        "https://gitlab.com/g/sub/p/-/blob/HEAD/",
+        "https://gitlab.com/g/sub/p/-/raw/HEAD/",
+      ],
+      [
+        "https://git.example.com/g/p/-/blob/main/",
+        "https://git.example.com/g/p/-/raw/main/",
+      ],
+      [
+        "https://bitbucket.org/u/r/src/main/",
+        "https://bitbucket.org/u/r/raw/main/",
+      ],
+      // A host without a rule, and pages that are not files, stay as they are.
+      ["https://example.com/u/r/blob/x/", "https://example.com/u/r/blob/x/"],
+      [
+        "https://github.com/u/r/tree/HEAD/",
+        "https://github.com/u/r/tree/HEAD/",
+      ],
+      ["https://github.com/u/blob/", "https://github.com/u/blob/"],
+    ] as const) {
+      const page = await homePage(
+        { "README.md": "![i](./i.png) [l](l.md)" },
+        { name: "p" },
+        { sourceUrl },
+      );
+      expect(page, sourceUrl).toContain(`src="${raw}i.png"`);
+      expect(page, sourceUrl).toContain(`href="${sourceUrl}l.md"`);
     }
   });
 
