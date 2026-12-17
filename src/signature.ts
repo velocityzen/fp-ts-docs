@@ -1886,6 +1886,28 @@ const typeTokens: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * The key of a mapped type, `K in A as B`, holds two types: the constraint
+ * after `in`, and the name type after `as`. The key itself is not a type, so
+ * neither a union nor the test of a conditional type takes in `K in`. The
+ * type starts after `as` when the name type is a conditional type or an
+ * intersection, and after `in` otherwise. The first node is at `first`.
+ */
+const mappedKeyType = (
+  nodes: ReadonlyArray<Node>,
+  first: number,
+): O.Option<number> => {
+  const inAt = after(nodes, first);
+  if (!isTextOf(["identifier"])(nodes[first]) || !isText("in")(nodes[inAt]))
+    return O.none;
+  const asAt = nodes.findIndex((n, i) => i > inAt && isText("as")(n));
+  return O.some(
+    asAt >= 0 && O.isSome(structureOf(nodes.slice(asAt + 1)))
+      ? asAt + 1
+      : inAt + 1,
+  );
+};
+
+/**
  * Where the type of a run starts: after a leading `:` or `=>`, as in what
  * follows broken parameters, or else after the `:` of an annotation. A run
  * without an annotation is a type itself. A fragment holds no other type.
@@ -1898,6 +1920,8 @@ const typeStart = (
   if (isText(":")(nodes[first]) || isText("=>")(nodes[first]))
     return O.some(first + 1);
   if (fragment) return O.none;
+  const key = mappedKeyType(nodes, first);
+  if (O.isSome(key)) return key;
   for (let i = 0; i < nodes.length; i += 1) {
     const node = nodes[i];
     if (isText(":")(node)) return O.some(i + 1);

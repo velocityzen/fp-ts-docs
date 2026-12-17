@@ -587,6 +587,37 @@ describe("formatSignature lays out as Prettier 2", () => {
     ).toBe("export type M = {\n  [K in keyof A]: Foo<A, B>\n}");
   });
 
+  test("the key of a mapped type is not a union: only the types after `in` and `as` break", () => {
+    // The nightly property tests found these: the conditional type took in
+    // `K in`, and its union broke into `| K in A`, which does not parse.
+    expect(
+      at(20)(
+        "export declare const A: { [K in A | A as A extends A ? infer A : A]: A }",
+      ),
+    ).toBe(
+      [
+        "export declare const A: {",
+        "  [K in A | A as A extends A",
+        "    ? infer A",
+        "    : A]: A",
+        "}",
+      ].join("\n"),
+    );
+    expect(
+      at(20)("export declare const A: { [K in A | A extends A ? B : C]: A }"),
+    ).toBe(
+      [
+        "export declare const A: {",
+        "  [K in",
+        "    | A",
+        "    | A extends A",
+        "    ? B",
+        "    : C]: A",
+        "}",
+      ].join("\n"),
+    );
+  });
+
   test("parentheses around a type other than a union never break", () => {
     expect(
       at(80)(
