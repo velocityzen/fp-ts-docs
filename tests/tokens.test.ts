@@ -44,6 +44,25 @@ describe("tokenize", () => {
     ]);
   });
 
+  test("a slash whose regular expression has no end is punctuation, and a later slash can still start one", () => {
+    // The first scan fails inside the class that `[` opens; the scan from the
+    // second `/` starts outside any class and finds `/x/`.
+    expect(kinds("(/[ /x/")).toEqual([
+      ["punctuation", "("],
+      ["punctuation", "/"],
+      ["punctuation", "["],
+      ["whitespace", " "],
+      ["regexp", "/x/"],
+    ]);
+    expect(kinds("(/[\n/x/")).toEqual([
+      ["punctuation", "("],
+      ["punctuation", "/"],
+      ["punctuation", "["],
+      ["newline", "\n"],
+      ["regexp", "/x/"],
+    ]);
+  });
+
   test("a slash after a value is division", () => {
     expect(kinds("a / b").map(([kind]) => kind)).toEqual([
       "identifier",

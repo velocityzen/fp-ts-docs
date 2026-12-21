@@ -107,6 +107,21 @@ test("markdownToHtml: inputs that once took quadratic time, in time", () => {
     ).toBeLessThan(BUDGET_MS);
   }
 });
+test("tokenize: a long line of regular expressions that do not end, in time", () => {
+  // Each `/` here can start a regular expression, and its `[` never closes.
+  // Ten times the longest fuzz input: quadratic work takes seconds on it.
+  const length = 10 * MAX_LENGTH;
+  for (const motif of ["(/[", "=/[\\", "[\u{d800}1/0\u{1c5}"]) {
+    const input = motif.repeat(Math.floor(length / motif.length));
+    const start = performance.now();
+    tokens(input);
+    const elapsed = performance.now() - start;
+    expect(
+      elapsed,
+      `${JSON.stringify(motif)} × ${input.length / motif.length} took ${elapsed.toFixed(1)} ms`,
+    ).toBeLessThan(BUDGET_MS);
+  }
+});
 fuzz(
   "parseComment",
   () => (input) => parseComment(`/**${input.replace(/\*\//g, "* /")}*/`),

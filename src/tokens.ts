@@ -192,13 +192,31 @@ const scanBraces = (source: string, open: number): number => {
   return source.length;
 };
 
-/** End (exclusive) of a regular expression literal, or `undefined` when there is none. */
-const scanRegExp = (source: string, start: number): number | undefined => {
+/**
+ * End (exclusive) of a regular expression literal, or `undefined` when there
+ * is none.
+ *
+ * A scan goes through states: a position, and whether that position is in a
+ * character class. The state `2 * position + 1` is in a class, and
+ * `2 * position` is not. The rest of a scan depends only on its state. A scan
+ * that finds no end adds each of its states to `failed`. A later scan that
+ * comes to a failed state stops there, because it cannot find an end either.
+ * So no two failed scans read the same state, and the scans of one input take
+ * linear time together, even on a long line with a `[` that never closes.
+ */
+const scanRegExp = (
+  source: string,
+  start: number,
+  failed: Set<number>,
+): number | undefined => {
+  const states: Array<number> = [];
   let i = start + 1;
   let inClass = false;
-  while (i < source.length) {
+  while (i < source.length && !isNewline(source.charAt(i))) {
+    const state = 2 * i + (inClass ? 1 : 0);
+    if (failed.has(state)) break;
+    states.push(state);
     const ch = source.charAt(i);
-    if (isNewline(ch)) return undefined;
     if (ch === "\\") i += 2;
     else if (ch === "[" || ch === "]") {
       inClass = ch === "[";
@@ -209,6 +227,7 @@ const scanRegExp = (source: string, start: number): number | undefined => {
       return i;
     } else i += 1;
   }
+  for (const state of states) failed.add(state);
   return undefined;
 };
 
@@ -245,9 +264,16 @@ const token = (kind: TokenKind, text: string): Token => ({ kind, text });
 export function* tokenize(source: string): Generator<Token> {
   let i = 0;
   let previous: Token | undefined;
+  const failedRegExpStates = new Set<number>();
   while (i < source.length) {
     const ch = source.charAt(i);
     const next = source.charAt(i + 1);
+    // A comment starts with `//` or `/*`; any other `/` can start a regular
+    // expression, unless it follows the end of an expression.
+    const regExpEnd =
+      ch === "/" && next !== "/" && next !== "*" && regExpAllowedAfter(previous)
+        ? scanRegExp(source, i, failedRegExpStates)
+        : undefined;
     let end: number;
     let kind: TokenKind;
     if (isNewline(ch)) {
@@ -279,12 +305,8 @@ export function* tokenize(source: string): Generator<Token> {
       while (end < source.length && isIdentifierPart(source.charAt(end)))
         end += 1;
       kind = keywords.has(source.slice(i, end)) ? "keyword" : "identifier";
-    } else if (
-      ch === "/" &&
-      regExpAllowedAfter(previous) &&
-      scanRegExp(source, i) !== undefined
-    ) {
-      end = scanRegExp(source, i) ?? i + 1;
+    } else if (regExpEnd !== undefined) {
+      end = regExpEnd;
       kind = "regexp";
     } else {
       const punctuator = punctuatorsByFirst
