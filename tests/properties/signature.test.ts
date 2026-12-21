@@ -224,10 +224,10 @@ test("a lone tuple type argument and a tuple of one object do not hug their brac
     const formatted = formatSignature(narrow(tc))(source);
     tc.note(formatted);
     // Prettier 2 hugs only a lone object type argument: `<{`. The `[` of an
-    // indexed access `A[{` never breaks: it follows a name, a literal or a
-    // bracket.
+    // indexed access `A[{` or `{ a: A }[{` never breaks: it follows a name,
+    // a literal or a closing bracket.
     expect(formatted).not.toMatch(
-      /(<\[|(?<![\p{ID_Continue}$)\]>"'`])\[\{)\n/u,
+      /(<\[|(?<![\p{ID_Continue}$)\]}>"'`])\[\{)\n/u,
     );
   });
 });

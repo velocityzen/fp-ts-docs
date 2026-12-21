@@ -505,6 +505,20 @@ describe("formatSignature lays out as Prettier 2", () => {
         ">]",
       ].join("\n"),
     );
+    // In a tuple, too: the `[{` of an indexed access on a mapped type hugs.
+    expect(
+      at(25)("export declare const A: A<[{ [K in A]: A }[{ A0(): A }]]>"),
+    ).toBe(
+      [
+        "export declare const A: A<",
+        "  [",
+        "    { [K in A]: A }[{",
+        "      A0(): A",
+        "    }]",
+        "  ]",
+        ">",
+      ].join("\n"),
+    );
   });
 
   test("breaks the parameters of a call signature on their own", () => {
