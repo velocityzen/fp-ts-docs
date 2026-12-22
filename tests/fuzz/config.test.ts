@@ -5,6 +5,7 @@ import * as O from "fp-ts/lib/Option.js";
 import { expect, test } from "vitest";
 import * as Config from "../../src/config.ts";
 import { anyText } from "../properties/support.ts";
+import { time } from "../support.ts";
 
 const KEYS = [
   "projectName",
@@ -198,9 +199,7 @@ test("a repository address of any text is read in linear time", () => {
     const repository = tc.draw(gs.booleans())
       ? anyText(tc, 20_000)
       : `git@${"a".repeat(tc.draw(gs.integers({ minValue: 0, maxValue: 20_000 })))}:${anyText(tc, 200)}`;
-    const start = performance.now();
-    Config.repositoryUrl(repository);
-    const elapsed = performance.now() - start;
+    const elapsed = time(() => Config.repositoryUrl(repository));
     tc.target(elapsed, "milliseconds");
     expect(elapsed).toBeLessThan(250);
   });

@@ -10,6 +10,7 @@ import { slugger } from "../../src/slug.ts";
 import { tokens } from "../../src/tokens.ts";
 import { stripImportTypes, ts } from "../../src/typescript.ts";
 import { anyText, soup } from "../properties/support.ts";
+import { time } from "../support.ts";
 
 /** Longest input, in characters. Linear work on it takes well under a millisecond per kilobyte. */
 const MAX_LENGTH = 20_000;
@@ -49,9 +50,7 @@ const fuzz = (
     hegel.test((tc) => {
       const f = make(tc);
       const input = adversarial(tc);
-      const start = performance.now();
-      f(input);
-      const elapsed = performance.now() - start;
+      const elapsed = time(() => f(input));
       tc.note(`${JSON.stringify(input.slice(0, 40))}…`);
       // Time per character, so the search favors inputs that scale badly.
       tc.target(
@@ -65,13 +64,6 @@ const fuzz = (
       ).toBeLessThan(BUDGET_MS);
     });
   });
-};
-
-/** The time that `f` takes, in milliseconds. */
-const time = (f: () => unknown): number => {
-  const start = performance.now();
-  f();
-  return performance.now() - start;
 };
 
 /** Five times the longest fuzz input: quadratic work takes seconds on it. */
@@ -122,15 +114,14 @@ test("markdownToHtml: inputs that once took quadratic time, in time", () => {
     fill("<", "# "),
     fill("[a](", "# "),
   ]) {
-    const start = performance.now();
-    markdownToHtml(input, { code: escapeHtml });
-    const elapsed = performance.now() - start;
+    const elapsed = time(() => markdownToHtml(input, { code: escapeHtml }));
     expect(
       elapsed,
       `${JSON.stringify(input.slice(0, 12))}… took ${elapsed.toFixed(1)} ms`,
     ).toBeLessThan(BUDGET_MS);
   }
 });
+
 test("formatSignature: a chain of parameter lists, in time", () => {
   // Each list once doubled the time: 22 of them took seconds, 40 took days.
   // The formatter lays out up to 500 brackets, so 450 lists are close to its limit.
@@ -142,12 +133,14 @@ test("formatSignature: a chain of parameter lists, in time", () => {
         format(`export declare const f${n}: ${motif.repeat(times)}void`),
       );
 });
+
 test("markdownToHtml: a long line of backticks that do not close, in time", () => {
   // The backslash escapes one backtick of three, so two open a code span that
   // no later run of three closes.
   const input = "\\```".repeat(LONG / 4);
   expectInTime("backticks", () => markdownToHtml(input, { code: escapeHtml }));
 });
+
 test("tokenize: a long line of regular expressions that do not end, in time", () => {
   // Each `/` here can start a regular expression, and its `[` never closes.
   for (const motif of ["(/[", "=/[\\", "[\u{d800}1/0\u{1c5}"]) {
@@ -155,6 +148,7 @@ test("tokenize: a long line of regular expressions that do not end, in time", ()
     expectInTime(JSON.stringify(motif), () => tokens(input));
   }
 });
+
 test("parseComment: a long run of blanks before other text, in time", () => {
   for (const blank of [" ", "\t", "\r", "\n", "\u{a0}"]) {
     const blanks = blank.repeat(LONG);

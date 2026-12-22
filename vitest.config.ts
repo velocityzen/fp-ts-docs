@@ -38,6 +38,18 @@ export default defineConfig({
       {
         extends: true,
         test: {
+          name: "memory",
+          include: ["tests/memory/**/*.test.ts"],
+          // The leak tests force garbage collections. The small heap makes a
+          // function that keeps too much fail here, not on a user's machine.
+          pool: "forks",
+          execArgv: ["--expose-gc", "--max-old-space-size=256"],
+          testTimeout: 120_000,
+        },
+      },
+      {
+        extends: true,
+        test: {
           name: "bench",
           include: [],
           benchmark: { include: ["bench/**/*.bench.ts"] },

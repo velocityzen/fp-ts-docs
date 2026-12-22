@@ -2639,7 +2639,8 @@ const format = (options: FormatOptions, signature: string): string => {
 /**
  * Formatted signatures, by options and then by text: Markdown and HTML format
  * the same signatures, and formatting is a pure function of the two. Both
- * levels are bounded, so a long-lived process keeps at most a few megabytes.
+ * levels are bounded, so a long-lived process keeps at most a few megabytes for
+ * each set of options.
  */
 const caches = new Map<string, Map<string, string>>();
 const MAX_CACHED = 20_000;

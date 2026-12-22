@@ -76,3 +76,14 @@ export const moduleNamed = (
   if (module === undefined) throw new Error(`no module ${name}`);
   return module;
 };
+
+/**
+ * The processor time that `f` takes, in milliseconds. Other programs on a busy
+ * machine do not count, as they do on the clock.
+ */
+export const time = (f: () => unknown): number => {
+  const start = process.cpuUsage();
+  f();
+  const { user, system } = process.cpuUsage(start);
+  return (user + system) / 1000;
+};

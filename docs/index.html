@@ -262,9 +262,10 @@ console<span class="tok-punctuation">.</span><span class="tok-function">log</spa
 <tr><td><code>npm run format</code></td><td>Report each file that does not follow the Prettier format.</td></tr>
 <tr><td><code>npm run build</code></td><td>Compile <code>src</code> to <code>dist</code>.</td></tr>
 <tr><td><code>npm run check:package</code></td><td>Make sure that the built package passes publint and Are the Types Wrong. Then load the package through its exports map and run the command line.</td></tr>
-<tr><td><code>npm test</code></td><td>Run the unit tests and the property tests. A property test tries a rule on many generated inputs.</td></tr>
+<tr><td><code>npm test</code></td><td>Run the unit tests, the property tests and the memory tests. A property test tries a rule on many generated inputs.</td></tr>
 <tr><td><code>npm run test:unit</code></td><td>Run the Vitest unit tests.</td></tr>
 <tr><td><code>npm run test:props</code></td><td>Run the <a href="https://github.com/hegeldev/hegel">Hegel</a> property tests, 100 cases each.</td></tr>
+<tr><td><code>npm run test:memory</code></td><td>Run the memory tests with a small heap. They look for memory leaks, and they give deeply nested input to every function that reads text.</td></tr>
 <tr><td><code>npm run test:nightly</code></td><td>Run the property tests with 2000 cases each.</td></tr>
 <tr><td><code>npm run test:fuzz</code></td><td>Run the fuzz tests, which give random inputs to every parser and renderer. The inputs are generated and broken modules, text made to break the renderers within a time limit, and any JSON as configuration. Each test runs 300 cases. For a long run, set <code>FUZZ_CASES=20000</code>.</td></tr>
 <tr><td><code>npm run bench</code></td><td>Benchmark each stage and the text processors on two synthetic libraries: a small one, and one the size of fp-ts.</td></tr>
