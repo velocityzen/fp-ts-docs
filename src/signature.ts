@@ -373,10 +373,14 @@ const significantBefore = (nodes: ReadonlyArray<Node>): O.Option<string> =>
  */
 const MAX_DEPTH = 64;
 const MAX_GROUPS = 500;
+/** Conditional types nest without brackets, so they have a limit of their own. */
+const MAX_CONDITIONALS = 500;
 
 const parseNodes = (
   tokens: ReadonlyArray<Token>,
 ): O.Option<ReadonlyArray<Node>> => {
+  if (tokens.filter((t) => t.text === "extends").length > MAX_CONDITIONALS)
+    return O.none;
   let index = 0;
   let groups = 0;
 

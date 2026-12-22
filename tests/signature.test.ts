@@ -128,6 +128,8 @@ describe("formatSignature", () => {
     expect(format(deep)).toBe(deep.slice(0, -1));
     const long = `export declare const f: ${"(a: A) => ".repeat(2000)}B`;
     expect(format(long)).toBe(long);
+    const tests = `export type Tests = ${"A extends B ? C : ".repeat(501)}D`;
+    expect(format(tests)).toBe(tests);
   });
 
   test("an empty body written over several lines is not expanded", () => {
