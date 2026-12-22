@@ -536,6 +536,7 @@ const normalize = (nodes: ReadonlyArray<Node>): ReadonlyArray<Node> => {
     run,
     () => "type",
     isText("export")(run[0]) ? "declaration" : "class",
+    false,
   );
 };
 
@@ -633,6 +634,7 @@ const holdsParameters = (
 const markParameter = (
   nodes: ReadonlyArray<Node>,
   parameters: boolean,
+  probe: boolean,
 ): ReadonlyArray<Node> => {
   const first = after(nodes, -1);
   const head = isText("...")(nodes[first]) ? after(nodes, first) : first;
@@ -654,6 +656,7 @@ const markParameter = (
           ? "expression"
           : "type",
     "type",
+    probe,
   );
 };
 
@@ -1054,48 +1057,34 @@ const soleItem = (
 ): ReadonlyArray<Node> | undefined =>
   items.length === 1 ? items[0]?.nodes : undefined;
 
-interface ReturnType {
-  readonly nodes: ReadonlyArray<Node>;
-  readonly forced: boolean;
-}
-
-/** The return types that `holdsForcedBreak` has an answer for, by first node. */
-const returnTypes = new WeakMap<Node, ReadonlyArray<ReturnType>>();
+/** `isExpanded` for the marks of a probe. They are read once, so it keeps no answer. */
+const isExpandedProbe = (n: Node): boolean =>
+  n._tag === "Group" &&
+  n.items.length > 0 &&
+  (n.expanded || n.items.some((item) => item.nodes.some(isExpandedProbe)));
 
 /**
  * Whether a return type holds a forced break. The return type is not marked
- * yet, and its breaks depend on its marks, so this marks it. In a curried
- * type `(a: A) => (b: B) => C`, marking a return type asks the same about the
- * next one. Without the answers kept here, each `=>` would double the time.
+ * yet, and its breaks depend on its marks, so this marks it as a probe.
  */
-const holdsForcedBreak = (nodes: ReadonlyArray<Node>): boolean => {
-  const first = nodes[0];
-  if (first === undefined) return false;
-  const known = returnTypes.get(first) ?? [];
-  const same = known.find(
-    (r) =>
-      r.nodes.length === nodes.length &&
-      r.nodes.every((n, i) => n === nodes[i]),
-  );
-  if (same !== undefined) return same.forced;
-  const forced = hasExpanded(markRun(nodes, () => "type", "type"));
-  returnTypes.set(first, [
-    ...(returnTypes.get(first) ?? []),
-    { nodes, forced },
-  ]);
-  return forced;
-};
+const holdsForcedBreak = (nodes: ReadonlyArray<Node>): boolean =>
+  markRun(nodes, () => "type", "type", true).some(isExpandedProbe);
 
 /**
  * Marks what each bracket of a run holds, and so how it breaks. `role` tells
  * which nodes are a pattern or an expression, not a type. In these, every
  * `{ }` is a pattern or an object literal, and only type arguments hold types
  * again. What follows a `=` in a pattern is an expression.
+ *
+ * A `probe` only asks which brackets are expanded. That does not depend on
+ * return types, so a probe does not look into them. Otherwise, in a curried
+ * type `(a: A) => (b: B) => C`, each `=>` would double the time.
  */
 const markRun = (
   run: ReadonlyArray<Node>,
   role: (k: number) => Role,
   context: Context,
+  probe: boolean,
 ): ReadonlyArray<Node> =>
   run.map((node, k): Node => {
     if (node._tag === "Text") return node;
@@ -1113,6 +1102,7 @@ const markRun = (
                 ? "pattern"
                 : "expression",
           "type",
+          probe,
         );
         return node.open === "{" ? unquoteKey(markKey(marked), true) : marked;
       });
@@ -1140,7 +1130,7 @@ const markRun = (
       case "(": {
         const parameters = holdsParameters(run, k, node);
         const items = markItems(node, (nodes) =>
-          markParameter(nodes, parameters),
+          markParameter(nodes, parameters, probe),
         );
         const sole = soleItem(items);
         // Prettier gives parentheses around a conditional type a group of
@@ -1164,7 +1154,8 @@ const markRun = (
           (parameters
             ? isHuggedParameter(sole)
             : !isUnion(sole) || isHuggedUnion(sole));
-        const returnType = parameters ? returnTypeOf(run, k) : undefined;
+        const returnType =
+          parameters && !probe ? returnTypeOf(run, k) : undefined;
         const forced = returnType !== undefined && holdsForcedBreak(returnType);
         // Prettier's shouldGroupFunctionParameters.
         const grouped =
@@ -1187,7 +1178,7 @@ const markRun = (
       }
       case "<": {
         const items = markItems(node, (nodes) =>
-          markRun(nodes, () => "type", "type"),
+          markRun(nodes, () => "type", "type", probe),
         );
         const typeArguments = !isTypeParameterList(run, k);
         const sole = typeArguments ? soleItem(items) : undefined;
@@ -1209,7 +1200,7 @@ const markRun = (
         return {
           ...node,
           items: markItems(node, (nodes) =>
-            markRun(nodes, () => "type", "type"),
+            markRun(nodes, () => "type", "type", probe),
           ),
           shape: isIndexedAccess(run, k) ? "hug" : "break",
           apart: true,
@@ -1231,7 +1222,12 @@ const markRun = (
           ...node,
           items: markItems(node, (nodes) => {
             const marked = markKey(
-              markRun(nodes, () => (members ? "expression" : "type"), inner),
+              markRun(
+                nodes,
+                () => (members ? "expression" : "type"),
+                inner,
+                probe,
+              ),
             );
             return unquotes ? unquoteKey(marked, false) : marked;
           }),

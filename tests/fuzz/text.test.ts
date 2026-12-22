@@ -133,12 +133,14 @@ test("markdownToHtml: inputs that once took quadratic time, in time", () => {
 });
 test("formatSignature: a chain of parameter lists, in time", () => {
   // Each list once doubled the time: 22 of them took seconds, 40 took days.
+  // The formatter lays out up to 500 brackets, so 450 lists are close to its limit.
   const format = formatSignature({ printWidth: 80, singleQuote: false });
   for (const motif of ["(a: string) => ", "<A>(a: A) => ", "[a](b)=>", ":(b)"])
-    // A new name for each try: `formatSignature` keeps its results.
-    expectInTime(motif, (n) =>
-      format(`export declare const f${n}: ${motif.repeat(22)}void`),
-    );
+    for (const times of [22, 450])
+      // A new name for each try: `formatSignature` keeps its results.
+      expectInTime(`${motif} ${times} times`, (n) =>
+        format(`export declare const f${n}: ${motif.repeat(times)}void`),
+      );
 });
 test("markdownToHtml: a long line of backticks that do not close, in time", () => {
   // The backslash escapes one backtick of three, so two open a code span that
