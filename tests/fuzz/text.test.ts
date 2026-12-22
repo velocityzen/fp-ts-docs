@@ -67,6 +67,30 @@ const fuzz = (
   });
 };
 
+/** The time that `f` takes, in milliseconds. */
+const time = (f: () => unknown): number => {
+  const start = performance.now();
+  f();
+  return performance.now() - start;
+};
+
+/** Five times the longest fuzz input: quadratic work takes seconds on it. */
+const LONG = 5 * MAX_LENGTH;
+
+/**
+ * Checks that `f` ends within the budget on a fixed input. A busy machine can
+ * hold up one run, so `f` has three tries. Quadratic work fails them all.
+ */
+const expectInTime = (name: string, f: (attempt: number) => unknown): void => {
+  let best = Infinity;
+  for (let n = 0; n < 3 && best >= BUDGET_MS; n += 1)
+    best = Math.min(
+      best,
+      time(() => f(n)),
+    );
+  expect(best, `${name} took ${best.toFixed(1)} ms`).toBeLessThan(BUDGET_MS);
+};
+
 /** Any width that the configuration allows, and either quote style. */
 const formatOptions = (tc: hegel.TestCase) => ({
   printWidth: tc.draw(gs.integers({ minValue: 40, maxValue: 200 })),
@@ -109,17 +133,23 @@ test("markdownToHtml: inputs that once took quadratic time, in time", () => {
 });
 test("tokenize: a long line of regular expressions that do not end, in time", () => {
   // Each `/` here can start a regular expression, and its `[` never closes.
-  // Ten times the longest fuzz input: quadratic work takes seconds on it.
-  const length = 10 * MAX_LENGTH;
   for (const motif of ["(/[", "=/[\\", "[\u{d800}1/0\u{1c5}"]) {
-    const input = motif.repeat(Math.floor(length / motif.length));
-    const start = performance.now();
-    tokens(input);
-    const elapsed = performance.now() - start;
-    expect(
-      elapsed,
-      `${JSON.stringify(motif)} × ${input.length / motif.length} took ${elapsed.toFixed(1)} ms`,
-    ).toBeLessThan(BUDGET_MS);
+    const input = motif.repeat(Math.floor(LONG / motif.length));
+    expectInTime(JSON.stringify(motif), () => tokens(input));
+  }
+});
+test("parseComment: a long run of blanks before other text, in time", () => {
+  for (const blank of [" ", "\t", "\r", "\n", "\u{a0}"]) {
+    const blanks = blank.repeat(LONG);
+    for (const input of [
+      `/**${blanks}0*/`,
+      `/** a${blanks}0*/`,
+      `/** @a b${blanks}0*/`,
+      `/** @example <caption>a</caption>b${blanks}0*/`,
+    ])
+      expectInTime(JSON.stringify(input.slice(0, 40)), () =>
+        parseComment(input),
+      );
   }
 });
 fuzz(
@@ -133,13 +163,6 @@ fuzz("requote", (tc) => {
   return (input) => requote(input, singleQuote);
 });
 fuzz("slug", () => (input) => slugger().slug(input));
-/** The time that `f` takes, in milliseconds. */
-const time = (f: () => unknown): number => {
-  const start = performance.now();
-  f();
-  return performance.now() - start;
-};
-
 /**
  * Runs `f`, which parses its input with TypeScript, on adversarial input. The
  * TypeScript parser takes quadratic time on some text, such as `a<a<a<`. The

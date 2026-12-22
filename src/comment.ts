@@ -56,8 +56,6 @@ const isWideWhiteSpace = (code: number): boolean =>
   code === 0x205f ||
   code === 0x3000;
 
-const trim = (s: string): string => s.replace(/^\s+/, "").replace(/\s+$/, "");
-
 const nonEmpty = (s: string): O.Option<string> =>
   s.length > 0 ? O.some(s) : O.none;
 
@@ -100,7 +98,8 @@ export const unwrap = (text: string): string => {
     mode = next;
     out += keep;
   }
-  return out.replace(/\s+$/, "");
+  // Not `/\s+$/`: it takes quadratic time on a long run of blanks before other text.
+  return out.trimEnd();
 };
 
 /** Index of the next tag: an `@` that is the first non-blank of a line. */
@@ -138,13 +137,13 @@ const scanDescription = (source: string): number => {
 };
 
 const tagDescription = (title: string, content: string): O.Option<string> => {
-  const text = trim(content);
+  const text = content.trim();
   if (title === "example") {
     const start = text.indexOf("<caption>");
     const end = text.indexOf("</caption>");
     return nonEmpty(
       start >= 0 && end >= 0
-        ? trim(text.substring(end + "</caption>".length))
+        ? text.substring(end + "</caption>".length).trim()
         : text,
     );
   }
@@ -184,7 +183,7 @@ export const parseComment = (text: string): Comment => {
   const source = text.trimStart().startsWith("/*") ? unwrap(text.trim()) : text;
   const end = scanDescription(source);
   return {
-    description: nonEmpty(trim(source.substring(0, end))),
+    description: nonEmpty(source.substring(0, end).trim()),
     tags: pipe(scanTags(source, end), I.toArray),
   };
 };
