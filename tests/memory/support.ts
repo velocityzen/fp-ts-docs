@@ -44,6 +44,8 @@ export const run = async (source: string): Promise<ReadonlyArray<string>> => {
   return modules.flatMap(documentedNames);
 };
 
-/** Reads a configuration file from its text. */
-export const decode = (json: string): unknown =>
-  Config.decode(JSON.parse(json) as unknown);
+/** Reads a text as a configuration file and as a `package.json`. */
+export const decode = (json: string): unknown => {
+  const input = JSON.parse(json) as unknown;
+  return [Config.decode(input), Config.decodePackageJson(input)];
+};

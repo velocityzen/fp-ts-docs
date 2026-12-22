@@ -1,5 +1,5 @@
 import * as O from "fp-ts/lib/Option.js";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import * as Config from "../src/config.ts";
 import * as Docs from "../src/docs.ts";
 import { nodeFileSystem } from "../src/file-system.ts";
@@ -84,6 +84,23 @@ test("unknownKeys knows every key of the configuration and lists __proto__ and c
   );
   expect(Config.unknownKeys(null)).toEqual([]);
   expect(Config.unknownKeys(["srcdir"])).toEqual([]);
+});
+
+test("an invalid value that nests too deep to show gives a Left", () => {
+  // Node 22 and 24 do this on their own, thousands of levels deep.
+  const stringify = vi.spyOn(JSON, "stringify").mockImplementation(() => {
+    throw new RangeError("Maximum call stack size exceeded");
+  });
+  try {
+    expect(left(Config.decode([]))).toBe(
+      "an invalid value nests too deep to show",
+    );
+    expect(left(Config.decodePackageJson([]))).toBe(
+      "Unable to decode package.json:\nan invalid value nests too deep to show",
+    );
+  } finally {
+    stringify.mockRestore();
+  }
 });
 
 describe("package.json", () => {

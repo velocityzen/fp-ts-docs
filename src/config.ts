@@ -129,6 +129,17 @@ const knownKeys: ReadonlySet<string> = new Set(Object.keys(properties));
 export type ConfigFile = D.TypeOf<typeof ConfigDecoder>;
 
 /**
+ * Explains a decoding error. The text shows the invalid value as JSON. In some
+ * versions of Node, `JSON.stringify` runs out of stack on a value that nests
+ * thousands of levels deep.
+ */
+const explain = (error: D.DecodeError): string =>
+  pipe(
+    O.tryCatch(() => D.draw(error)),
+    O.getOrElse(() => "an invalid value nests too deep to show"),
+  );
+
+/**
  * Decodes the contents of a configuration file. Every key is optional, and an
  * invalid value gives a `Left` that explains it. It drops unknown keys. To find
  * them, use `unknownKeys`.
@@ -137,7 +148,7 @@ export type ConfigFile = D.TypeOf<typeof ConfigDecoder>;
  * @since 0.1.0
  */
 export const decode = (input: unknown): E.Either<string, ConfigFile> =>
-  pipe(ConfigDecoder.decode(input), E.mapLeft(D.draw));
+  pipe(ConfigDecoder.decode(input), E.mapLeft(explain));
 
 /**
  * The own keys of a configuration object that fp-ts-docs does not use. No key
@@ -200,7 +211,7 @@ export const decodePackageJson = (
 ): E.Either<string, PackageJson> =>
   pipe(
     PackageJsonDecoder.decode(input),
-    E.mapLeft((e) => `Unable to decode package.json:\n${D.draw(e)}`),
+    E.mapLeft((e) => `Unable to decode package.json:\n${explain(e)}`),
   );
 
 /** A repository on a web host. */
