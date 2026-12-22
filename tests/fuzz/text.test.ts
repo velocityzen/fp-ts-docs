@@ -140,6 +140,12 @@ test("formatSignature: a chain of parameter lists, in time", () => {
       format(`export declare const f${n}: ${motif.repeat(22)}void`),
     );
 });
+test("markdownToHtml: a long line of backticks that do not close, in time", () => {
+  // The backslash escapes one backtick of three, so two open a code span that
+  // no later run of three closes.
+  const input = "\\```".repeat(LONG / 4);
+  expectInTime("backticks", () => markdownToHtml(input, { code: escapeHtml }));
+});
 test("tokenize: a long line of regular expressions that do not end, in time", () => {
   // Each `/` here can start a regular expression, and its `[` never closes.
   for (const motif of ["(/[", "=/[\\", "[\u{d800}1/0\u{1c5}"]) {

@@ -323,6 +323,11 @@ const inline = (text: string, ctx: Context): string => {
   let order = 0;
   /** A `[` ordered before this is inactive: links can't contain links. */
   let activeFrom = 0;
+  /**
+   * Lengths of backtick runs that no later run closes. A search further on
+   * sees only fewer runs, so it does not read the rest of the text again.
+   */
+  const unclosed = new Set<number>();
   let i = 0;
   while (i < text.length) {
     const ch = text.charAt(i);
@@ -344,7 +349,9 @@ const inline = (text: string, ctx: Context): string => {
 
     if (ch === "`") {
       const run = runEnd(text, i, "`");
-      const end = closingBackticks(text, run, run - i);
+      const end = unclosed.has(run - i)
+        ? -1
+        : closingBackticks(text, run, run - i);
       if (end >= 0) {
         const code = text.slice(run, end).replace(/\n/g, " ");
         const trimmed =
@@ -352,6 +359,7 @@ const inline = (text: string, ctx: Context): string => {
         out += `<code>${escapeHtml(trimmed)}</code>`;
         i = end + run - i;
       } else {
+        unclosed.add(run - i);
         out += text.slice(i, run);
         i = run;
       }
