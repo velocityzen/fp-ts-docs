@@ -131,6 +131,15 @@ test("markdownToHtml: inputs that once took quadratic time, in time", () => {
     ).toBeLessThan(BUDGET_MS);
   }
 });
+test("formatSignature: a chain of parameter lists, in time", () => {
+  // Each list once doubled the time: 22 of them took seconds, 40 took days.
+  const format = formatSignature({ printWidth: 80, singleQuote: false });
+  for (const motif of ["(a: string) => ", "<A>(a: A) => ", "[a](b)=>", ":(b)"])
+    // A new name for each try: `formatSignature` keeps its results.
+    expectInTime(motif, (n) =>
+      format(`export declare const f${n}: ${motif.repeat(22)}void`),
+    );
+});
 test("tokenize: a long line of regular expressions that do not end, in time", () => {
   // Each `/` here can start a regular expression, and its `[` never closes.
   for (const motif of ["(/[", "=/[\\", "[\u{d800}1/0\u{1c5}"]) {

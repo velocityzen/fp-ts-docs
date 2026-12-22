@@ -492,6 +492,24 @@ describe("formatSignature lays out as Prettier 2", () => {
     expect(format(signature)).toBe(signature);
   });
 
+  test("a forced break at the end of a curried type stays there", () => {
+    // Each parameter list asks whether what follows it holds the break.
+    expect(
+      at(80)(
+        "export declare const f: (a: A, b: B) => (b: B) => (c: C) => (d: D) => {\n  a: A\n}",
+      ),
+    ).toBe(
+      [
+        "export declare const f: (",
+        "  a: A,",
+        "  b: B",
+        ") => (b: B) => (c: C) => (d: D) => {",
+        "  a: A",
+        "}",
+      ].join("\n"),
+    );
+  });
+
   test("an indexed access breaks only inside its brackets", () => {
     expect(
       at(60)(

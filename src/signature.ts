@@ -1050,6 +1050,38 @@ const soleItem = (
 ): ReadonlyArray<Node> | undefined =>
   items.length === 1 ? items[0]?.nodes : undefined;
 
+interface ReturnType {
+  readonly nodes: ReadonlyArray<Node>;
+  readonly forced: boolean;
+}
+
+/** The return types that `holdsForcedBreak` has an answer for, by first node. */
+const returnTypes = new WeakMap<Node, ReadonlyArray<ReturnType>>();
+
+/**
+ * Whether a return type holds a forced break. The return type is not marked
+ * yet, and its breaks depend on its marks, so this marks it. In a curried
+ * type `(a: A) => (b: B) => C`, marking a return type asks the same about the
+ * next one. Without the answers kept here, each `=>` would double the time.
+ */
+const holdsForcedBreak = (nodes: ReadonlyArray<Node>): boolean => {
+  const first = nodes[0];
+  if (first === undefined) return false;
+  const known = returnTypes.get(first) ?? [];
+  const same = known.find(
+    (r) =>
+      r.nodes.length === nodes.length &&
+      r.nodes.every((n, i) => n === nodes[i]),
+  );
+  if (same !== undefined) return same.forced;
+  const forced = hasExpanded(markRun(nodes, () => "type", "type"));
+  returnTypes.set(first, [
+    ...(returnTypes.get(first) ?? []),
+    { nodes, forced },
+  ]);
+  return forced;
+};
+
 /**
  * Marks what each bracket of a run holds, and so how it breaks. `role` tells
  * which nodes are a pattern or an expression, not a type. In these, every
@@ -1129,10 +1161,7 @@ const markRun = (
             ? isHuggedParameter(sole)
             : !isUnion(sole) || isHuggedUnion(sole));
         const returnType = parameters ? returnTypeOf(run, k) : undefined;
-        // The return type is not marked yet: its breaks depend on its marks.
-        const forced =
-          returnType !== undefined &&
-          hasExpanded(markRun(returnType, () => "type", "type"));
+        const forced = returnType !== undefined && holdsForcedBreak(returnType);
         // Prettier's shouldGroupFunctionParameters.
         const grouped =
           returnType !== undefined &&
