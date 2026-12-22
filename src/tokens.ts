@@ -158,36 +158,42 @@ const scanString = (source: string, start: number): number => {
   return source.length;
 };
 
-/** End (exclusive) of a template literal starting at `start`, `${}` included. */
+/**
+ * End (exclusive) of a template literal starting at `start`, `${}` included.
+ * A loop with its own stack, not recursion, reads the templates inside `${}`,
+ * so deeply nested ones do not run out of stack.
+ */
 const scanTemplate = (source: string, start: number): number => {
+  /** Open braces of the innermost `${}`, or 0 in the text of a template. */
+  let depth = 0;
+  /** The same for each template around the innermost one. */
+  const outer: Array<number> = [];
   let i = start + 1;
   while (i < source.length) {
     const ch = source.charAt(i);
-    if (ch === "\\") i += 2;
-    else if (ch === "`") return i + 1;
-    else if (ch === "$" && source.charAt(i + 1) === "{")
-      i = scanBraces(source, i + 1);
-    else i += 1;
-  }
-  return source.length;
-};
-
-/** End (exclusive) of a `{ ... }` block inside a template, skipping nested literals. */
-const scanBraces = (source: string, open: number): number => {
-  let depth = 0;
-  let i = open;
-  while (i < source.length) {
-    const ch = source.charAt(i);
-    if (ch === "{") {
-      depth += 1;
-      i += 1;
-    } else if (ch === "}") {
-      depth -= 1;
-      i += 1;
-      if (depth === 0) return i;
+    if (depth === 0) {
+      if (ch === "\\") i += 2;
+      else if (ch === "$" && source.charAt(i + 1) === "{") {
+        depth = 1;
+        i += 2;
+      } else {
+        i += 1;
+        if (ch === "`") {
+          const around = outer.pop();
+          if (around === undefined) return i;
+          depth = around;
+        }
+      }
     } else if (ch === "'" || ch === '"') i = scanString(source, i);
-    else if (ch === "`") i = scanTemplate(source, i);
-    else i += 1;
+    else {
+      i += 1;
+      if (ch === "{") depth += 1;
+      else if (ch === "}") depth -= 1;
+      else if (ch === "`") {
+        outer.push(depth);
+        depth = 0;
+      }
+    }
   }
   return source.length;
 };
