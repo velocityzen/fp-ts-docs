@@ -105,6 +105,16 @@ describe("markdownToHtml", () => {
     );
   });
 
+  test("a backtick can follow the tildes of a fence, but not its backticks", () => {
+    expect(html("~~~ts a `b` ~~~\nx\n~~~")).toBe(
+      '<pre class="code" data-language="ts"><code>x</code></pre>',
+    );
+    expect(html("~~~`a`\nx\n~~~")).toBe(
+      '<pre class="code" data-language="`a`"><code>x</code></pre>',
+    );
+    expect(html("```a``` b")).toBe("<p><code>a</code> b</p>");
+  });
+
   test("lists, nested and ordered", () => {
     expect(html("- one\n- two\n  - nested\n\n3. three\n4. four")).toBe(
       "<ul>\n<li>one</li>\n<li>two\n<ul>\n<li>nested</li>\n</ul></li>\n</ul>\n" +

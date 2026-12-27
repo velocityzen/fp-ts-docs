@@ -681,7 +681,13 @@ const withoutTags = (text: string): string => {
 // blocks
 // -------------------------------------------------------------------------------------
 
-const FENCE = /^( {0,3})(`{3,}|~{3,})\s*([^`\s]*)[^`]*$/;
+/**
+ * The first line of a fenced block: its indent, its marker and its language.
+ * A backtick can follow `~~~` on the line, but not three backticks, which then
+ * start a code span. Nothing is matched after the language, so a line that is
+ * no fence fails in linear time.
+ */
+const FENCE = /^( {0,3})(`{3,}(?=[^`]*$)|~{3,})\s*(\S*)/;
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const QUOTE = /^ {0,3}> ?/;

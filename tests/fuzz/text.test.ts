@@ -141,6 +141,14 @@ test("markdownToHtml: a long line of backticks that do not close, in time", () =
   expectInTime("backticks", () => markdownToHtml(input, { code: escapeHtml }));
 });
 
+test("markdownToHtml: a long line of tildes with a backtick, in time", () => {
+  // This once took cubic time: 2,000 tildes took seconds, 20,000 half an hour.
+  for (const input of ["~".repeat(2_000) + "`", "~".repeat(LONG) + "`"])
+    expectInTime(`${input.length} characters`, () =>
+      markdownToHtml(input, { code: escapeHtml }),
+    );
+});
+
 test("tokenize: a long line of regular expressions that do not end, in time", () => {
   // Each `/` here can start a regular expression, and its `[` never closes.
   for (const motif of ["(/[", "=/[\\", "[\u{d800}1/0\u{1c5}"]) {
