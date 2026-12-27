@@ -172,8 +172,9 @@ test("lines fit when the signature can break enough", () => {
     })(source);
     tc.note(formatted);
     // A line can only stay long when it holds no pair of brackets that
-    // Prettier 2 can break. `A[K]`, `Option<A>`, `Readonly<{`, `({` and the
-    // parentheses around a type other than a union never break.
+    // Prettier 2 can break. `A[K]`, `Option<A>`, `Readonly<{`, `({`,
+    // `(A | void)` and the parentheses around a type other than a union never
+    // break.
     const breakable = breakableLines(formatted);
     formatted.split("\n").forEach((line, k) => {
       if (line.length > printWidth) expect(breakable.has(k), line).toBe(false);

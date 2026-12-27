@@ -751,7 +751,7 @@ const isNullOrVoid = (node: ts.TypeNode): boolean =>
   (ts.isLiteralTypeNode(node) &&
     node.literal.kind === ts.SyntaxKind.NullKeyword);
 
-/** Prettier 2's shouldHugType: a type that `< >` holds with no line breaks. */
+/** Prettier 2's shouldHugType: a type that `< >` or `( )` holds with no line breaks. */
 const huggedType = (node: ts.TypeNode): boolean =>
   isSimpleTypeNode(node) ||
   isObjectTypeNode(node) ||
@@ -783,8 +783,9 @@ const huggedParameter = (
  * The lines of a signature that hold a pair of brackets that Prettier 2 can
  * break: a non-empty object, mapped type, tuple, array or pattern, a list of
  * parameters that does not hug its only parameter, type parameters, type
- * arguments other than one hugged type, and a union in parentheses. Both
- * brackets are on the line. Brackets in a template literal never break.
+ * arguments other than one hugged type, and a union in parentheses that does
+ * not hug, so not `(A | void)`. Both brackets are on the line. Brackets in a
+ * template literal never break.
  */
 export const breakableLines = (source: string): ReadonlySet<number> => {
   const file = parse(source);
@@ -811,7 +812,9 @@ export const breakableLines = (source: string): ReadonlySet<number> => {
       (ts.isArrayLiteralExpression(node) && node.elements.length > 0) ||
       (ts.isObjectBindingPattern(node) && node.elements.length > 0) ||
       (ts.isArrayBindingPattern(node) && node.elements.length > 0) ||
-      (ts.isUnionTypeNode(node) && ts.isParenthesizedTypeNode(node.parent))
+      (ts.isUnionTypeNode(node) &&
+        ts.isParenthesizedTypeNode(node.parent) &&
+        !huggedType(node))
     )
       mark(node.getStart(file), node.getEnd());
     if (

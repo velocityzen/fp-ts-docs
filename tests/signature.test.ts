@@ -512,6 +512,17 @@ describe("formatSignature lays out as Prettier 2", () => {
     );
   });
 
+  test("parentheses around a union with only null or void beside one type do not break", () => {
+    // The layout of Prettier 2.8.7.
+    const narrow = at(24);
+    expect(narrow("export type T = (AVeryLongTypeName | void)[]")).toBe(
+      "export type T =\n  (AVeryLongTypeName | void)[]",
+    );
+    expect(narrow("export type T = (AVeryLongTypeName | string)[]")).toBe(
+      "export type T = (\n  | AVeryLongTypeName\n  | string\n)[]",
+    );
+  });
+
   test("an indexed access breaks only inside its brackets", () => {
     expect(
       at(60)(
